@@ -67,11 +67,22 @@ def main():
     ap = argparse.ArgumentParser(description="Сделать голос-референс из WAV")
     ap.add_argument("--id", required=True, help="id голоса (латиница, цифры, _ и -), например myvoice")
     ap.add_argument("--wav", required=True, help="файл с записью голоса (wav/flac/ogg)")
-    ap.add_argument("--text", required=True, help="точный текст записи (для ref.txt)")
+    ap.add_argument("--text", default="", help="точный текст записи (для ref.txt)")
+    ap.add_argument("--text-file", default="", help="то же самое, но из файла .txt (удобнее, чем длинная строка в кавычках)")
     ap.add_argument("--label", default="", help="подпись в списке голосов (по умолчанию — id)")
     ap.add_argument("--start", type=float, default=0.0, help="с какой секунды брать фрагмент")
     ap.add_argument("--dur", type=float, default=0.0, help="сколько секунд взять (0 — до конца)")
     args = ap.parse_args()
+
+    if not args.text and not args.text_file:
+        print("нужен текст записи: --text \"...\" или --text-file myvoice.txt")
+        return 1
+    if args.text_file:
+        tf = Path(args.text_file)
+        if not tf.exists():
+            print(f"нет файла с текстом: {tf}")
+            return 1
+        args.text = tf.read_text(encoding="utf-8-sig").strip()
 
     vid = args.id.strip().lower()
     if not VOICE_ID_RE.match(vid):

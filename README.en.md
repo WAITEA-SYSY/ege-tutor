@@ -155,12 +155,15 @@ A voice is a cloned reference: `data/tts/voices/<id>/ref.wav` + `ref.txt` (+ opt
 `label.txt`). The clip should be 3–10 seconds of clean single-speaker speech with the
 exact transcript.
 
-1. **Your own voice.** Record 5–10 seconds of a neutral phrase, save it as WAV and run:
+1. **Your own voice.** Record 5–10 seconds of a neutral phrase — ready-made scripts are in
+   [`tts/voice_texts.md`](tts/voice_texts.md) (Russian). Save the WAV and the transcript,
+   then run:
 
    ```powershell
-   tts\ov.venv\Scripts\python.exe tts\add_voice.py --id myvoice --wav my.wav --text "Exact text of the recording" --label "My voice"
+   tts\ov.venv\Scripts\python.exe tts\add_voice.py --id myvoice --wav myvoice.wav --text-file myvoice.txt --label "My voice"
    ```
 
+   (or pass the text inline: `--text "Exact text of the recording"`).
    The script converts to mono 24 kHz, trims silence, normalises loudness and writes the
    reference files. For a fragment of a longer recording use `--start 12 --dur 8`.
 

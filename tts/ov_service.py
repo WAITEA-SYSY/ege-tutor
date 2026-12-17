@@ -70,11 +70,20 @@ VOICE_SPECS = {
 }
 
 
+AUTO_VOICES = set()  # голоса, найденные автоматически (чтобы убирать исчезнувшие)
+
+
 def scan_voice_dirs():
     """Новые голоса из data/tts/voices/<id>/ (ref.wav + ref.txt): папка без описания
-    в VOICE_SPECS автоматически становится голосом с подписью из label.txt (или id)."""
+    в VOICE_SPECS автоматически становится голосом с подписью из label.txt (или id).
+    Удалённые папки (из AUTO_VOICES) убираются из списка."""
     if not REFS.exists():
         return []
+    for vid in list(AUTO_VOICES):
+        d = REFS / vid
+        if not (d / "ref.wav").exists() or not (d / "ref.txt").exists():
+            VOICE_SPECS.pop(vid, None)
+            AUTO_VOICES.discard(vid)
     added = []
     for d in sorted(REFS.iterdir()):
         if not d.is_dir():
@@ -87,6 +96,7 @@ def scan_voice_dirs():
         label_file = d / "label.txt"
         label = label_file.read_text(encoding="utf-8").strip() if label_file.exists() else vid
         VOICE_SPECS[vid] = {"label": label or vid, "instruct": "", "speed": 1.0}
+        AUTO_VOICES.add(vid)
         added.append(vid)
     return added
 
