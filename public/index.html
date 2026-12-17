@@ -281,6 +281,7 @@
     </select>
     <button id="testVoice" title="Прослушать выбранным голосом">▶ Проверить голос</button>
     <button id="stopVoice" title="Остановить озвучку">⏹</button>
+    <select id="micSel" title="Микрофон для распознавания речи"><option value="default">🎤 Микрофон по умолчанию</option></select>
     <span id="ttsState" class="tts-state" title="Локальный нейро-TTS (Qwen3-TTS на GPU)">…</span>
   </div>
 </footer>
@@ -363,8 +364,10 @@ function applyPersona({ keepVoice = false } = {}) {
     // смена персоны переключает и голос: у каждой персоны свой
     const v = TTS_VOICES[p.id];
     if (v) {
-      localStorage.setItem('voiceId', v.id);
-      $('voiceSel').value = ttsReady ? v.id : '__browser__';
+      const want = (p.id === 'tsundere' && voiceList().some((x) => x.id === 'myvoice') && localStorage.getItem('voiceId') !== 'myvoice')
+        ? 'myvoice' : v.id;
+      localStorage.setItem('voiceId', want);
+      $('voiceSel').value = ttsReady ? want : '__browser__';
     }
   }
   renderSubjects();
@@ -1247,14 +1250,118 @@ let vadCtx = null;
 let vadSpeech = false;
 let vadSilence = 0;
 let vadT0 = 0;
+let vadNoise = 0;   // оценка шумового фона (RMS за первые 0.7 с)
+let vadMax = 0;     // максимальный RMS за попытку — чтобы понять «микрофон вообще молчит»
 
 async function ensureMic() {
   if (micStream && micStream.getAudioTracks().some((t) => t.readyState === 'live')) return micStream;
-  micStream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+  const opts = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const saved = localStorage.getItem('micId');
+  if (saved && saved !== 'default') opts.deviceId = { exact: saved };
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: opts });
+  } catch (e) {
+    if (!opts.deviceId) throw e;
+    // сохранённый микрофон пропал (переподключили/сменили id) — возвращаемся к умолчанию
+    localStorage.setItem('micId', 'default');
+    delete opts.deviceId;
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: opts });
+  }
+  // если выбранный микрофон молчит (частый случай — геймпад/вебка без звука),
+  // автоматически ищем рабочий: перебираем устройства и меряем уровень
+  if (!saved || saved === 'default') {
+    const tr = micStream.getAudioTracks()[0];
+    const lvl = await micLevel(micStream);
+    if (lvl < 1e-4) {
+      const alt = await findWorkingMic();
+      if (alt) {
+        try { micStream.getTracks().forEach((t) => t.stop()); } catch {}
+        micStream = alt;
+        const label = alt.getAudioTracks()[0].label;
+        localStorage.setItem('micId', alt.getAudioTracks()[0].getSettings().deviceId || '');
+        hint(`Микрофон по умолчанию молчит («${tr.label}») — включил «${label}». Можно сменить внизу.`);
+      }
+    }
+  }
   return micStream;
 }
+
+// средний RMS за ~0.4 с с потока
+function micLevel(stream) {
+  return new Promise((resolve) => {
+    let ctx;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+      const an = ctx.createAnalyser();
+      an.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Float32Array(1024);
+      let peak = 0;
+      const t0 = performance.now();
+      const t = setInterval(() => {
+        an.getFloatTimeDomainData(buf);
+        for (let i = 0; i < buf.length; i++) if (Math.abs(buf[i]) > peak) peak = Math.abs(buf[i]);
+        if (performance.now() - t0 > 400) {
+          clearInterval(t);
+          try { ctx.close(); } catch {}
+          resolve(peak);
+        }
+      }, 60);
+    } catch {
+      try { ctx && ctx.close(); } catch {}
+      resolve(0);
+    }
+  });
+}
+
+// ищет первый микрофон, который реально отдаёт звук (пик за 0.35 с > 0.002)
+async function findWorkingMic() {
+  let devs = [];
+  try { devs = await navigator.mediaDevices.enumerateDevices(); } catch { return null; }
+  for (const d of devs.filter((x) => x.kind === 'audioinput')) {
+    if (!d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') continue;
+    let s = null;
+    try {
+      s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: d.deviceId } } });
+      const lvl = await micLevel(s);
+      if (lvl > 0.002) return s;
+    } catch {}
+    try { s && s.getTracks().forEach((t) => t.stop()); } catch {}
+  }
+  return null;
+}
+
+// список микрофонов для выпадашки (подписи доступны после первого разрешения)
+async function listMics() {
+  const sel = $('micSel');
+  if (!sel) return;
+  let devs = [];
+  try { devs = await navigator.mediaDevices.enumerateDevices(); } catch {}
+  const inputs = devs.filter((d) => d.kind === 'audioinput');
+  const saved = localStorage.getItem('micId') || 'default';
+  sel.innerHTML = '';
+  const def = document.createElement('option');
+  def.value = 'default';
+  def.textContent = '🎤 Микрофон по умолчанию';
+  sel.appendChild(def);
+  for (const d of inputs) {
+    if (!d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') continue;
+    const o = document.createElement('option');
+    o.value = d.deviceId;
+    o.textContent = d.label || 'Микрофон';
+    sel.appendChild(o);
+  }
+  sel.value = [...sel.options].some((o) => o.value === saved) ? saved : 'default';
+  sel.title = 'Микрофон для распознавания речи';
+}
+
+$('micSel').addEventListener('change', () => {
+  const v = $('micSel').value;
+  localStorage.setItem('micId', v);
+  if (micStream) { try { micStream.getTracks().forEach((t) => t.stop()); } catch {} micStream = null; }
+  if (dialogueOn) { stopRecorder(true); setTimeout(maybeListen, 300); }
+});
 
 async function startRecorder() {
   if (listening) return;
@@ -1273,6 +1380,8 @@ async function startRecorder() {
   vadSpeech = false;
   vadSilence = 0;
   vadT0 = performance.now();
+  vadNoise = 0;
+  vadMax = 0;
   $('mic').classList.add('on');
   setTalkState('слушаю…');
 
@@ -1305,7 +1414,11 @@ async function startRecorder() {
     for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
     const rms = Math.sqrt(sum / buf.length);
     const now = performance.now();
-    if (rms > 0.012) {
+    vadMax = Math.max(vadMax, rms);
+    // адаптивный порог: шумовой фон + запас, но не выше 0.03 (иначе не услышим тихую речь)
+    if (now - vadT0 < 700) vadNoise = vadNoise ? Math.min(vadNoise, rms) : rms;
+    const thr = Math.min(0.03, Math.max(0.008, (vadNoise || 0) * 4));
+    if (rms > thr) {
       if (!vadSpeech) { vadSpeech = true; $('mic').classList.add('listening'); }
       vadSilence = 0;
     } else if (vadSpeech) {
@@ -1341,8 +1454,14 @@ async function onRecorderStop() {
 
   const blob = new Blob(parts, { type: (parts[0] && parts[0].type) || 'audio/webm' });
   if (!vadSpeech || blob.size < 1200) {
-    if (dialogueOn) setTimeout(maybeListen, 300);
-    else setTalkState('');
+    if (dialogueOn) {
+      if (vadMax < 1e-4) {
+        // микрофон вообще не отдаёт звук (например, выбран геймпад без микрофона)
+        const tr = micStream && micStream.getAudioTracks()[0];
+        hint('Микрофон молчит' + (tr && tr.label ? ` («${tr.label}»)` : '') + ' — выбери другой в выпадашке «Микрофон» внизу.');
+      }
+      setTimeout(maybeListen, 300);
+    } else setTalkState('');
     return;
   }
   setTalkState('распознаю…');
@@ -1541,10 +1660,23 @@ function voiceList() {
   return out;
 }
 
+// голос, который персона хочет по умолчанию: их голос-запись «с характером» для цундере,
+// если он есть на сервере, иначе штатный голос персоны
+const PERSONA_VOICE = { default: 'narrator', tsundere: 'myvoice', sensei: 'sensei' };
+function personaVoiceId() {
+  const ids = voiceList().map((v) => v.id);
+  const want = PERSONA_VOICE[personaId];
+  if (want && ids.includes(want)) return want;
+  const builtin = (TTS_VOICES[personaId] || TTS_VOICES.default).id;
+  if (ids.includes(builtin)) return builtin;
+  return ids.includes('narrator') ? 'narrator' : (ids[0] || 'narrator');
+}
+
 function curVoiceId() {
   const saved = localStorage.getItem('voiceId');
+  if (saved === 'myvoice3') return personaVoiceId();   // старый id после переименования
   if (saved && voiceList().some((v) => v.id === saved)) return saved;
-  return (TTS_VOICES[personaId] || TTS_VOICES.default).id;
+  return personaVoiceId();
 }
 
 function fillVoices() {
@@ -1833,6 +1965,7 @@ async function boot() {
   await checkTts();
   if (!ttsReady) pollTtsUntilReady();
   await checkAsr();
+  listMics();
   if (dialogueOn) $('talk').classList.add('on');
   setTalkState('');
   await refreshProgress();
