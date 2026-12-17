@@ -8,6 +8,7 @@ import { readFileSync, existsSync, readdirSync, writeFileSync, mkdirSync, unlink
 import { homedir } from 'node:os';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MAX_NOTES, emptyProfile, levelOf, applyAssessment, profileSummary, pickBankTask, extractJson } from './lib/analyze.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 7777);
@@ -112,10 +113,6 @@ function saveSession(body) {
 // темы, ошибки, что проработать. Оценки сглаживаются (EMA), поэтому картина меняется
 // по мере занятий: тема, которую подтянул, поднимается из «слабых» в «сильные».
 const PROFILE_FILE = join(HERE, 'data', 'profile.json');
-const MAX_NOTES = 4;
-
-const emptyProfile = () => ({ version: 1, updatedAt: 0, total: 0, topics: {}, tasks: {}, errors: {}, recent: [] });
-
 let PROFILE = emptyProfile();
 function loadProfile() {
   try {
@@ -138,114 +135,10 @@ function saveProfile() {
 }
 loadProfile();
 
-const levelOf = (score) => (score >= 0.75 ? 'strong' : score >= 0.5 ? 'mid' : 'weak');
-
-function applyAssessment(a, { subject, taskId, task }) {
-  const now = Date.now();
-  const score = Math.max(0, Math.min(1, Number(a.score) || 0));
-  const solved = a.solved === 'yes' ? 'yes' : a.solved === 'partial' ? 'partial' : 'no';
-  const topics = (Array.isArray(a.topics) && a.topics.length ? a.topics : [task?.topic || 'общее'])
-    .map((t) => String(t).trim().slice(0, 60))
-    .filter(Boolean);
-
-  for (const topic of topics) {
-    const key = `${subject}/${topic}`;
-    const t = PROFILE.topics[key] || (PROFILE.topics[key] = { topic, subject, attempts: 0, yes: 0, partial: 0, no: 0, score: 0, lastAt: 0, needsWork: [] });
-    t.attempts++;
-    t[solved]++;
-    // сглаживание: свежие попытки весят больше, но одна удача не перечёркивает историю
-    t.score = t.attempts === 1 ? score : Math.round((t.score * 0.65 + score * 0.35) * 1000) / 1000;
-    t.lastAt = now;
-    for (const w of (a.needsWork || []).slice(0, 3)) {
-      const v = String(w).trim().slice(0, 140);
-      if (v && !t.needsWork.includes(v)) t.needsWork.unshift(v);
-    }
-    t.needsWork = t.needsWork.slice(0, MAX_NOTES);
-  }
-
-  for (const e of (a.errors || []).slice(0, 4)) {
-    const type = String((e && e.type) || e || '').trim().slice(0, 60);
-    if (type) PROFILE.errors[type] = (PROFILE.errors[type] || 0) + 1;
-  }
-
-  if (taskId) {
-    const rec = PROFILE.tasks[taskId] || (PROFILE.tasks[taskId] = { attempts: 0, lastScore: 0, bestScore: 0, lastAt: 0 });
-    rec.attempts++;
-    rec.lastScore = score;
-    rec.bestScore = Math.max(rec.bestScore || 0, score);
-    rec.lastAt = now;
-  }
-
-  PROFILE.total++;
-  PROFILE.recent.unshift({
-    at: now,
-    subject,
-    taskId: taskId || null,
-    topics: topics.slice(0, 2),
-    score,
-    solved,
-    summary: String(a.summary || '').slice(0, 200),
-  });
-  PROFILE.recent = PROFILE.recent.slice(0, 20);
-  saveProfile();
-}
-
-function profileSummary() {
-  const topics = Object.entries(PROFILE.topics)
-    .map(([key, t]) => ({
-      key,
-      topic: t.topic,
-      subject: t.subject,
-      attempts: t.attempts,
-      yes: t.yes,
-      partial: t.partial,
-      no: t.no,
-      score: t.score,
-      lastAt: t.lastAt,
-      needsWork: t.needsWork || [],
-      level: levelOf(t.score),
-    }))
-    .sort((a, b) => a.score - b.score);
-
-  const errors = Object.entries(PROFILE.errors)
-    .map(([type, n]) => ({ type, n }))
-    .sort((a, b) => b.n - a.n)
-    .slice(0, 8);
-
-  const weak = topics.filter((t) => t.level === 'weak').slice(0, 6);
-  const strong = topics.filter((t) => t.level === 'strong').slice(-6).reverse();
-  const attempts = topics.reduce((s, t) => s + t.attempts, 0);
-  const totalScore = attempts ? topics.reduce((s, t) => s + t.score * t.attempts, 0) / attempts : 0;
-
-  // рекомендации: сначала слабые темы, а если всё более-менее — самые «просевшие»
-  const pool = (weak.length ? weak : topics).slice(0, 3);
-  const recs = pool.map((t) => ({
-    topic: t.topic,
-    subject: t.subject,
-    reason:
-      t.needsWork[0] ||
-      (t.no + t.partial > 0
-        ? `не получилось ${t.no + t.partial} из ${t.attempts}`
-        : 'закрепить — попробуй задачи посложнее'),
-  }));
-
-  return {
-    total: PROFILE.total,
-    updatedAt: PROFILE.updatedAt,
-    topics,
-    errors,
-    weak,
-    strong,
-    recs,
-    totalScore: Math.round(totalScore * 100) / 100,
-    recent: PROFILE.recent.slice(0, 8),
-  };
-}
-
 // короткая выжимка профиля в системный промпт — репетитор подстраивается под ученика
 function profilePrompt() {
   if (!PROFILE.total) return '';
-  const s = profileSummary();
+  const s = profileSummary(PROFILE);
   const weak = s.weak.map((t) => `${t.topic} (верно ${t.yes} из ${t.attempts}${t.needsWork[0] ? `; хромает: ${t.needsWork[0]}` : ''})`);
   const strong = s.strong.map((t) => t.topic);
   const errs = s.errors.slice(0, 4).map((e) => `${e.type} ×${e.n}`);
@@ -354,21 +247,6 @@ ${lines.join('\n')}
 \`\`\`
 Вместо id можно указать номер: {"number":3} — тогда возьмётся задача с этим номером.
 Присылай задачу только когда ученик просит («дай задачу», «что решаем дальше») или когда сам предлагаешь следующую. Не пересказывай условие рядом с блоком и не вставляй больше одной задачи за сообщение — приложение покажет её само. Если у задачи помечено [есть чертёж], рисунок придёт вместе с карточкой — свой блок figure для неё не добавляй.`;
-}
-
-// Задача из банка по запросу модели: {"id": "..."} | {"number": 3} | {"topic": "Планиметрия"}
-function pickBankTask(subject, req) {
-  const b = BANKS[subject];
-  if (!b || !Array.isArray(b.tasks) || !req) return null;
-  if (req.id) return b.tasks.find((t) => t.id === req.id) || null;
-  const pick = (list) => (list.length ? list[Math.floor(Math.random() * list.length)] : null);
-  const num = Number(req.number);
-  if (num) return pick(b.tasks.filter((t) => Number(t.number) === num));
-  if (req.topic) {
-    const q = String(req.topic).toLowerCase();
-    return pick(b.tasks.filter((t) => String(t.topic || '').toLowerCase().includes(q)));
-  }
-  return null;
 }
 
 // ---------- helpers ----------
@@ -492,15 +370,6 @@ async function askOnce({ providerId, model, system, user, maxTokens = 800, tempe
   }
   const j = await r.json();
   return j.choices?.[0]?.message?.content || '';
-}
-
-function extractJson(txt) {
-  let s = String(txt || '').trim();
-  s = s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
-  try { return JSON.parse(s); } catch {}
-  const m = s.match(/\{[\s\S]*\}/);   // модели любят добавлять пояснения вокруг
-  if (m) { try { return JSON.parse(m[0]); } catch {} }
-  return null;
 }
 
 const ASSESS_SYS =
@@ -642,13 +511,13 @@ const server = createServer(async (req, res) => {
 
     // ----- профиль ученика -----
     if (path === '/api/profile' && req.method === 'GET') {
-      return json(res, 200, { summary: profileSummary() });
+      return json(res, 200, { summary: profileSummary(PROFILE) });
     }
 
     if (path === '/api/profile' && req.method === 'DELETE') {
       PROFILE = emptyProfile();
       saveProfile();
-      return json(res, 200, { ok: true, summary: profileSummary() });
+      return json(res, 200, { ok: true, summary: profileSummary(PROFILE) });
     }
 
     if (path === '/api/assess' && req.method === 'POST') {
@@ -658,13 +527,14 @@ const server = createServer(async (req, res) => {
       if (!Array.isArray(messages) || !messages.length) return json(res, 400, { error: 'пустой диалог' });
       try {
         const { parsed, label } = await assessDialog({ subject, taskId, messages, modelId });
-        applyAssessment(parsed, {
+        applyAssessment(PROFILE, parsed, {
           subject,
           taskId,
           task: taskId ? BANKS[subject]?.tasks?.find((t) => t.id === taskId) : null,
         });
+        saveProfile();
         console.log(`[assess] ${taskId || 'без задачи'}: solved=${parsed.solved} score=${parsed.score} (${label})`);
-        return json(res, 200, { ok: true, report: parsed, model: label, summary: profileSummary() });
+        return json(res, 200, { ok: true, report: parsed, model: label, summary: profileSummary(PROFILE) });
       } catch (e) {
         return json(res, 502, { error: `оценить не удалось: ${String(e.message).slice(0, 200)}` });
       }
@@ -678,6 +548,17 @@ const server = createServer(async (req, res) => {
     // ----- локальное распознавание речи (для режима диалога) -----
     if (path === '/api/asr/health') {
       return json(res, 200, await asrHealth());
+    }
+
+    // перечитать голоса и сбросить кэш голосовых промптов TTS (после add_voice.py)
+    if (path === '/api/tts/reload' && req.method === 'POST') {
+      try {
+        const r = await fetch(`${TTS_URL}/reload`, { method: 'POST', signal: AbortSignal.timeout(10000) });
+        if (!r.ok) return json(res, 502, { ok: false, error: `TTS ответил ${r.status}` });
+        return json(res, 200, { ok: true, health: await ttsHealth() });
+      } catch (e) {
+        return json(res, 502, { ok: false, error: 'TTS недоступен' });
+      }
     }
 
     if (path === '/api/asr' && req.method === 'POST') {
@@ -850,7 +731,7 @@ const server = createServer(async (req, res) => {
             const raw = bankBlock[1].trim();
             let req2 = null;
             try { req2 = JSON.parse(raw); } catch {}
-            const t = pickBankTask(subject, req2);
+            const t = pickBankTask(BANKS[subject], req2);
             if (t) {
               console.log(`[chat] задача из банка: ${t.id} (№${t.number} ${t.topic})`);
               send({

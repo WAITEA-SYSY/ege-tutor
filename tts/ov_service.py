@@ -70,6 +70,30 @@ VOICE_SPECS = {
 }
 
 
+def scan_voice_dirs():
+    """Новые голоса из data/tts/voices/<id>/ (ref.wav + ref.txt): папка без описания
+    в VOICE_SPECS автоматически становится голосом с подписью из label.txt (или id)."""
+    if not REFS.exists():
+        return []
+    added = []
+    for d in sorted(REFS.iterdir()):
+        if not d.is_dir():
+            continue
+        vid = d.name
+        if vid in VOICE_SPECS:
+            continue
+        if not (d / "ref.wav").exists() or not (d / "ref.txt").exists():
+            continue
+        label_file = d / "label.txt"
+        label = label_file.read_text(encoding="utf-8").strip() if label_file.exists() else vid
+        VOICE_SPECS[vid] = {"label": label or vid, "instruct": "", "speed": 1.0}
+        added.append(vid)
+    return added
+
+
+scan_voice_dirs()
+
+
 def log(msg):
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
@@ -392,6 +416,9 @@ def main():
             try:
                 if self.path.startswith("/reload"):
                     ENGINE.prompts.clear()
+                    added = scan_voice_dirs()
+                    if added:
+                        log(f"перечитаны голоса, новые: {', '.join(added)}")
                     return self._send(200, b'{"ok":true}', "application/json")
                 if self.path.startswith("/tts"):
                     p = read_json(self)
