@@ -1,0 +1,30 @@
+# --- личные данные приложения (диалоги, статистика, профиль браузера, логи) ---
+data/
+
+# --- модели и окружения Python (качаются/создаются локально) ---
+tts/models/
+tts/.venv/
+tts/ov.venv/
+**.venv/
+__pycache__/
+*.pyc
+
+# --- node ---
+node_modules/
+
+# --- мусор от тестов и синтеза ---
+*.log
+*.npy
+*.wav
+*.mp3
+!public/**/*.mp3
+
+# --- служебное ---
+.env
+.env.*
+*.local
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

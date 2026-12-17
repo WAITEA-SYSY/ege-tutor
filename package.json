@@ -1,0 +1,19 @@
+{
+  "name": "ege-tutor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Локальный голосовой репетитор ЕГЭ: ведёт по шагам, рисует чертежи, говорит нейроголосом, помнит слабые места",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "app": "node launcher/launcher.mjs",
+    "fetch-models": "tts\\.venv\\Scripts\\python.exe tts\\fetch.py"
+  },
+  "dependencies": {
+    "katex": "^0.19.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

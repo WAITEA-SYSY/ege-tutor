@@ -1,0 +1,2083 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>ЕГЭ-репетитор</title>
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#0f1115" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Репетитор" />
+<link rel="apple-touch-icon" href="/icon-192.png" />
+<link rel="stylesheet" href="/vendor/katex/dist/katex.min.css" />
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a303c;
+    --txt: #e7eaf0; --muted: #9aa4b6; --acc: #5b8cff; --acc2: #3ddc97; --warn: #ffb454; --err: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex; flex-direction: column; height: 100dvh;
+    background: var(--bg); color: var(--txt);
+    font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .2px; white-space: nowrap; }
+  .spacer { flex: 1; }
+  select, button {
+    font: inherit; color: var(--txt); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; cursor: pointer;
+  }
+  select:hover, button:hover { border-color: #3d4657; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .status { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+  .status.ok { color: var(--acc2); }
+  .status.err { color: var(--err); }
+  #model { max-width: 230px; }
+
+  .tabs { display: flex; gap: 4px; background: var(--panel2); padding: 3px; border-radius: 10px; border: 1px solid var(--line); }
+  .tabs button { border: 0; background: transparent; padding: 5px 10px; border-radius: 7px; font-size: 13px; white-space: nowrap; }
+  .tabs button.on { background: var(--acc); color: #fff; }
+
+  .layout { flex: 1; display: flex; min-height: 0; }
+  aside#side {
+    width: 300px; flex: 0 0 300px; background: var(--panel); border-right: 1px solid var(--line);
+    overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 16px;
+  }
+  aside h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 600; }
+  #bankTitle { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  ul.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  li.task {
+    display: flex; gap: 8px; align-items: baseline; padding: 7px 9px; border-radius: 8px;
+    border: 1px solid transparent; cursor: pointer; font-size: 13px;
+  }
+  li.task:hover { background: var(--panel2); }
+  li.task.active { background: #24304a; border-color: #33436b; }
+  li.task b { color: var(--acc); min-width: 34px; }
+  li.task span { color: var(--txt); }
+  li.empty { color: var(--muted); font-size: 12px; padding: 6px 4px; }
+  .sess-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .sess-head h3 { margin: 0; flex: 1; }
+  li.sess { display: flex; gap: 6px; align-items: center; padding: 7px 9px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+  li.sess:hover { background: var(--panel2); }
+  li.sess.active { background: #24304a; border-color: #33436b; }
+  li.sess .t { flex: 1; min-width: 0; }
+  li.sess .t b { display: block; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  li.sess .t small { color: var(--muted); font-size: 11px; }
+  li.sess .del { padding: 2px 6px; font-size: 12px; background: transparent; border-color: transparent; color: var(--muted); }
+  li.sess .del:hover { color: var(--err); }
+
+  main { flex: 1; overflow-y: auto; padding: 20px 16px; }
+  .wrap { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+  .msg { display: flex; gap: 10px; }
+  .msg .who {
+    width: 28px; height: 28px; border-radius: 50%; flex: 0 0 28px;
+    display: grid; place-items: center; font-size: 13px; font-weight: 600;
+    background: var(--panel2); border: 1px solid var(--line);
+  }
+  .msg.user .who { background: #24304a; border-color: #33436b; }
+  .msg.bot .who { background: #1b3a2f; border-color: #275543; }
+  .bubble {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 14px; white-space: pre-wrap; word-break: break-word; max-width: 100%; min-width: 0;
+  }
+  .bubble .body { white-space: pre-wrap; }
+  .msg.user .bubble { background: var(--panel2); }
+  .bubble img { max-width: 240px; border-radius: 8px; display: block; margin-bottom: 8px; border: 1px solid var(--line); }
+  .bubble .tag { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .typing::after { content: '▍'; animation: blink 1s steps(1) infinite; color: var(--acc); }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  footer {
+    background: var(--panel); border-top: 1px solid var(--line);
+    padding: 8px 14px; padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .taskbar { max-width: 820px; margin: 0 auto 8px; background: #1c2740; border: 1px solid #2f4370; border-radius: 10px; padding: 7px 10px; font-size: 12px; display: flex; gap: 8px; align-items: flex-start; }
+  .taskbar .txt { flex: 1; min-width: 0; max-height: 72px; overflow-y: auto; white-space: pre-wrap; color: #cfe0ff; }
+  .taskbar .txt b { color: #fff; display: block; margin-bottom: 2px; }
+  .taskbar button { padding: 2px 7px; font-size: 12px; }
+  .taskbar #assessBtn { white-space: nowrap; }
+  .composer { max-width: 820px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+  textarea {
+    flex: 1; resize: none; font: inherit; color: var(--txt); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+    min-height: 44px; max-height: 160px; min-width: 120px;
+  }
+  textarea:focus, select:focus { outline: 2px solid #2f4f9e; outline-offset: -1px; }
+  .thumb { position: relative; display: inline-block; }
+  .thumb img { height: 44px; border-radius: 6px; border: 1px solid var(--line); }
+  .thumb button {
+    position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0;
+    border-radius: 50%; font-size: 11px; line-height: 1; display: grid; place-items: center;
+  }
+  .voicebar { max-width: 820px; margin: 7px auto 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .voicebar select, .voicebar button { padding: 4px 8px; font-size: 12px; }
+  .voicebar label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  .voicebar select { max-width: 190px; }
+  .voicebar .lbl { color: var(--muted); }
+  .voicebar input[type=range] { width: 74px; accent-color: var(--acc); }
+  .tts-state { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; cursor: default; }
+  .tts-state.ok { color: #7ee2a8; border-color: #2c5f45; background: #12251c; }
+  #personaSel { max-width: 150px; font-weight: 600; color: var(--txt); }
+  .msg.bot .who.tsun { background: #3b2130; border-color: #6b3550; color: #ff9ec4; }
+  .bubble .tag { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .msg.bot.tsun .bubble { border-color: #4a2b3c; }
+  .hint { max-width: 820px; margin: 5px auto 0; font-size: 11px; color: var(--muted); }
+  .figure { margin: 10px 0 4px; display: flex; justify-content: center; background: #0e1626; border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
+  .figure svg { max-width: 100%; height: auto; display: block; }
+  .taskcard { margin: 9px 0 3px; border: 1px solid #2f4370; background: #141d2e; border-radius: 10px; padding: 8px 11px; }
+  .taskcard .tc-head { font-weight: 600; color: #bcd2ff; margin-bottom: 4px; font-size: 13px; }
+  .taskcard .tc-body { color: var(--txt); font-size: 14px; line-height: 1.45; }
+  .taskcard .figure { margin: 8px 0 0; }
+  .taskbar .figure { margin: 6px 0 0; display: inline-flex; max-width: 240px; padding: 3px; }
+  .taskbar .figure svg { width: 100%; height: auto; }
+
+  /* ---- прогресс ученика ---- */
+  .wide-btn { width: 100%; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; text-align: left; }
+  #profBack { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 40; }
+  #profBack.open { display: block; }
+  #prof { display: none; position: fixed; inset: 0; z-index: 41; place-items: center; padding: 16px; }
+  #prof.open { display: grid; }
+  .prof-card { width: min(720px, 100%); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .prof-card h3 { margin: 0 0 4px; font-size: 16px; }
+  .prof-card h4 { margin: 16px 0 7px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .prof-close { float: right; padding: 3px 9px; }
+  .prof-top { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+  .prof-top .big { font-size: 30px; font-weight: 700; color: #8ef0b8; line-height: 1; }
+  .pt-row { display: grid; grid-template-columns: 1fr 120px 44px; gap: 9px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .pt-row small { color: var(--muted); font-size: 11px; }
+  .pt-val { text-align: right; color: var(--muted); font-size: 12px; }
+  .bar { height: 8px; border-radius: 999px; background: #22304a; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3f6fbf, #6fd39a); }
+  .bar i.lv-weak { background: linear-gradient(90deg, #a23b4b, #e0796a); }
+  .bar i.lv-mid { background: linear-gradient(90deg, #a2803b, #e0c46a); }
+  .bar i.lv-strong { background: linear-gradient(90deg, #2f7f52, #6fd39a); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #1b2537; border: 1px solid var(--line); color: #cfe0ff; }
+  .rec { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 10px; margin: 6px 0; border: 1px solid #2f4370; background: #141d2e; border-radius: 10px; font-size: 13px; }
+  .rec small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .rec button { white-space: nowrap; }
+  .prof-foot { margin-top: 18px; display: flex; justify-content: flex-end; }
+  .prof-foot .danger { color: #ffb3b3; border-color: #6b2b2b; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .assesscard { border: 1px solid #2f4370; background: #131c2b; border-radius: 12px; padding: 10px 12px; margin: 8px 0; max-width: 620px; }
+  .assesscard .ac-head { font-weight: 600; color: #bcd2ff; font-size: 13px; margin-bottom: 6px; }
+  .assesscard .ac-sum { font-size: 13px; margin: 7px 0 4px; }
+  .assesscard .ac-sub { font-size: 12px; color: var(--muted); margin-top: 7px; }
+  .assesscard ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  .mic.on { background: var(--err); border-color: var(--err); color: #fff; }
+  .mic.listening { animation: micPulse 1.2s ease-in-out infinite; }
+  #talk.on { background: #14301f; border-color: #2c6b47; color: #8ef0b8; font-weight: 600; }
+  #talk { white-space: nowrap; }
+  @keyframes micPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(230, 90, 110, .6); }
+    50% { box-shadow: 0 0 0 8px rgba(230, 90, 110, 0); }
+  }
+  #menuBtn { display: none; }
+  #backdrop { display: none; }
+
+  @media (max-width: 840px) {
+    #menuBtn { display: inline-block; padding: 6px 9px; }
+    aside#side {
+      position: fixed; top: 0; left: 0; bottom: 0; z-index: 30; width: 82vw; max-width: 320px;
+      transform: translateX(-102%); transition: transform .2s ease; box-shadow: 0 0 30px rgba(0,0,0,.6);
+      padding-top: max(12px, env(safe-area-inset-top));
+      visibility: hidden;
+    }
+    aside#side.open { transform: none; visibility: visible; }
+    #backdrop.open { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 25; }
+    header { gap: 5px 6px; padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top)); }
+    header h1 { display: none; }
+    header .spacer { display: none; }
+    #subjects { order: 1; flex: 1 1 auto; min-width: 0; }
+    #subjects button { padding: 5px 7px; font-size: 12px; }
+    #model { order: 2; flex: 0 0 auto; max-width: 118px; padding: 5px 6px; font-size: 12px; }
+    #check { order: 3; padding: 5px 7px; font-size: 12px; }
+    #reset { order: 4; padding: 5px 7px; font-size: 12px; }
+    main { padding: 10px 8px; }
+    .composer { gap: 6px; }
+    .bubble img { max-width: 180px; }
+    #status { display: none; }
+    /* мобильное поле ввода: текст и «Отправить» не должны сжиматься */
+    .composer textarea { flex: 1 1 100%; order: 1; min-height: 42px; padding: 9px 10px; }
+    .composer #mic { order: 3; }
+    .composer #talk { order: 2; }
+    .composer #shot { order: 4; }
+    .composer #send { order: 5; margin-left: auto; padding: 9px 14px; }
+    .composer .thumb { order: 0; }
+    .voicebar { gap: 6px; }
+    .voicebar select { max-width: 132px; }
+    .voicebar #voiceSel { max-width: 132px; }
+    .voicebar #personaSel { max-width: 110px; }
+    .voicebar input[type=range] { width: 56px; }
+    .hint { display: none; }
+    .taskbar { margin-bottom: 6px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button id="menuBtn" title="Меню">☰</button>
+  <h1>ЕГЭ-репетитор</h1>
+  <div class="tabs" id="subjects"></div>
+  <select id="model" title="Модель"></select>
+  <span class="status" id="status">проверяю…</span>
+  <span class="spacer"></span>
+  <button id="check" title="Проверить, какие модели сейчас отвечают">Проверить</button>
+  <button id="reset" title="Новый диалог">Новый диалог</button>
+</header>
+
+<div class="layout">
+  <aside id="side">
+    <section>
+      <button id="progressBtn" class="wide-btn" title="Сильные и слабые места ученика">📊 Прогресс и слабые места</button>
+    </section>
+    <section>
+      <h3>Банк задач</h3>
+      <div id="bankTitle">загрузка…</div>
+      <ul class="list" id="tasks"></ul>
+    </section>
+    <section>
+      <div class="sess-head"><h3>Сессии</h3><button id="newSess" title="Новый диалог">+</button></div>
+      <ul class="list" id="sessions"></ul>
+    </section>
+  </aside>
+
+  <main id="main"><div class="wrap" id="log"></div></main>
+</div>
+
+<footer>
+  <div class="taskbar" id="taskBar" hidden>
+    <div class="txt" id="taskText"></div>
+    <button id="assessBtn" title="Оценить, как ученик справился с задачей">🏁 Разбор</button>
+    <button id="taskClear" title="Убрать задание">×</button>
+  </div>
+  <div class="composer">
+    <button id="talk" title="Режим диалога: говори — слушаю, отвечаю голосом">🗣 Диалог</button>
+    <button id="mic" title="Говорить (Ctrl+Space)">🎤</button>
+    <button id="shot" title="Прикрепить фото задачи">📷</button>
+    <textarea id="input" rows="1" placeholder="Напиши условие или где застрял… (Enter — отправить)"></textarea>
+    <button id="send" class="primary">Отправить</button>
+  </div>
+  <div class="hint" id="hint">Фото → модель читает условие → ведёт по шагам. Голос распознаётся и озвучивается.</div>
+  <div class="voicebar">
+    <label><input type="checkbox" id="voice" checked /> озвучивать</label>
+    <select id="personaSel" title="Характер репетитора"></select>
+    <select id="voiceSel" title="Голос озвучки"></select>
+    <select id="rate" title="Скорость речи">
+      <option value="0.85">0.85×</option>
+      <option value="1" selected>1×</option>
+      <option value="1.15">1.15×</option>
+      <option value="1.3">1.3×</option>
+    </select>
+    <button id="testVoice" title="Прослушать выбранным голосом">▶ Проверить голос</button>
+    <button id="stopVoice" title="Остановить озвучку">⏹</button>
+    <span id="ttsState" class="tts-state" title="Локальный нейро-TTS (Qwen3-TTS на GPU)">…</span>
+  </div>
+</footer>
+
+<input type="file" id="file" accept="image/*" hidden />
+<div id="backdrop"></div>
+
+<div id="profBack"></div>
+<div id="prof"><div class="prof-card" id="profBody"></div></div>
+
+<script src="/vendor/katex/dist/katex.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const log = $('log');
+
+const SUBJECTS = [
+  { id: 'math', title: 'Профмат', icon: '📐' },
+  { id: 'inf',  title: 'Информатика', icon: '💻' },
+  { id: 'rus',  title: 'Русский', icon: '📖' },
+];
+
+let history = [];          // [{role, content}]
+let pendingImage = null;   // dataURL
+let streaming = false;
+let subject = localStorage.getItem('subject') || 'math';
+let sessionId = localStorage.getItem('sessionId') || null;
+let sessionTitle = 'Новый диалог';
+let activeTask = null;     // запись из банка
+let bankTasks = [];        // задачи текущего предмета
+
+// ---------- аналитика решений ----------
+let attemptStart = 0;      // с какого индекса history начался разбор текущей задачи
+let attemptGraded = false; // попытка уже ушла в статистику
+let assessing = false;
+
+// ---------- персоны (характер + голос) ----------
+let personas = [];
+let personaId = localStorage.getItem('personaId') || 'default';
+const curPersona = () => personas.find((p) => p.id === personaId) || personas[0] || { id: 'default', name: 'Обычный', emoji: '🎓', short: 'ИИ', pitch: 1, rateMul: 1 };
+
+async function loadPersonas() {
+  try {
+    const r = await fetch('/api/personas');
+    personas = (await r.json()).personas || [];
+  } catch { personas = []; }
+  if (!personas.length) personas = [{ id: 'default', name: 'Обычный', emoji: '🎓', short: 'ИИ', pitch: 1, rateMul: 1 }];
+  if (!personas.some((p) => p.id === personaId)) personaId = personas[0].id;
+
+  const sel = $('personaSel');
+  sel.innerHTML = '';
+  for (const p of personas) {
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = `${p.emoji || ''} ${p.name}`.trim();
+    sel.appendChild(o);
+  }
+  sel.value = personaId;
+}
+
+// применить настройки голоса персоны (скорость и голос)
+function applyPersona({ keepVoice = false } = {}) {
+  const p = curPersona();
+  if (typeof p.rateMul === 'number') {
+    // скорость = базовая × множитель персоны; базу запоминаем отдельно
+    const base = Number(localStorage.getItem('rateBase') || 1) || 1;
+    const val = Math.round(base * p.rateMul * 100) / 100;
+    localStorage.setItem('rate', String(val));
+    let opt = [...$('rate').options].find((o) => Math.abs(Number(o.value) - val) < 0.06);
+    if (!opt) {
+      opt = document.createElement('option');
+      opt.value = String(val);
+      opt.textContent = val + '×';
+      $('rate').appendChild(opt);
+    }
+    $('rate').value = opt.value;
+  }
+  if (!keepVoice) {
+    // смена персоны переключает и голос: у каждой персоны свой
+    const v = TTS_VOICES[p.id];
+    if (v) {
+      localStorage.setItem('voiceId', v.id);
+      $('voiceSel').value = ttsReady ? v.id : '__browser__';
+    }
+  }
+  renderSubjects();
+}
+
+$('personaSel').addEventListener('change', () => {
+  personaId = $('personaSel').value;
+  localStorage.setItem('personaId', personaId);
+  applyPersona();
+  testVoice();
+  persist();
+});
+
+// ---------- предметы ----------
+function renderSubjects() {
+  const box = $('subjects');
+  box.innerHTML = '';
+  for (const s of SUBJECTS) {
+    const b = document.createElement('button');
+    b.textContent = `${s.icon} ${s.title}`;
+    b.className = s.id === subject ? 'on' : '';
+    b.onclick = () => switchSubject(s.id);
+    box.appendChild(b);
+  }
+}
+
+async function switchSubject(id) {
+  if (id === subject || streaming) return;
+  subject = id;
+  localStorage.setItem('subject', subject);
+  newDialog();
+  renderSubjects();
+  await loadTasks();
+}
+
+// ---------- модели ----------
+async function loadModels() {
+  const r = await fetch('/api/providers');
+  const { models } = await r.json();
+  const sel = $('model');
+  sel.innerHTML = '';
+  for (const m of models) {
+    const o = document.createElement('option');
+    o.value = `${m.provider}/${m.model}`;
+    o.textContent = `${m.label}${m.vision ? ' 👁' : ''}${m.configured ? '' : ' (нет ключа)'}`;
+    o.disabled = !m.configured;
+    sel.appendChild(o);
+  }
+  const saved = localStorage.getItem('modelId');
+  if (saved && [...sel.options].some((o) => o.value === saved)) sel.value = saved;
+  else {
+    const first = models.find((m) => m.configured && m.vision) || models.find((m) => m.configured);
+    if (first) sel.value = `${first.provider}/${first.model}`;
+  }
+  const ok = models.filter((m) => m.configured).length;
+  setStatus(`${ok} из ${models.length} моделей готовы`, ok ? 'ok' : 'err');
+}
+function setStatus(text, cls = '') { const s = $('status'); s.textContent = text; s.className = 'status ' + cls; }
+
+$('model').addEventListener('change', () => localStorage.setItem('modelId', $('model').value));
+
+async function checkModels() {
+  setStatus('проверяю модели…', '');
+  $('check').disabled = true;
+  try {
+    const r = await fetch('/api/health');
+    const { models } = await r.json();
+    const sel = $('model');
+    let okCount = 0;
+    for (const m of models) {
+      const opt = [...sel.options].find((o) => o.value === `${m.provider}/${m.model}`);
+      if (!opt) continue;
+      const base = m.label + (m.vision ? ' 👁' : '');
+      if (m.ok) {
+        okCount++;
+        opt.textContent = base;
+        opt.disabled = false;
+      } else {
+        opt.textContent = `${base} — ${m.reason}`;
+        opt.disabled = true;
+      }
+    }
+    const cur = sel.options[sel.selectedIndex];
+    if (cur?.disabled) {
+      const alive = [...sel.options].find((o) => !o.disabled);
+      if (alive) sel.value = alive.value;
+    }
+    setStatus(`${okCount} из ${models.length} отвечают`, okCount ? 'ok' : 'err');
+  } catch (e) {
+    setStatus('проверка не удалась: ' + e.message, 'err');
+  } finally {
+    $('check').disabled = false;
+  }
+}
+$('check').onclick = checkModels;
+
+// ---------- рендер текста с формулами ----------
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+// ---------- чертежи (```figure) ----------
+// Модель присылает геометрию как JSON, а рисуем её мы сами: точные линии, подписи,
+// прямые углы и дуги. Никаких «нейрокартинок» — они врут в чертежах.
+const FIG_W = 460;
+const FIG_H = 320;
+const FIG_PAD = 38;
+
+function figUnit(p) {
+  const l = Math.hypot(p[0], p[1]) || 1;
+  return [p[0] / l, p[1] / l];
+}
+
+// "ABC" -> ["A","B","C"] по известным именам точек
+function figNames(s, pts) {
+  const out = [];
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === ' ') { i++; continue; }
+    let hit = null;
+    for (let L = Math.min(4, s.length - i); L >= 1; L--) {
+      const cand = s.slice(i, i + L);
+      if (pts[cand]) { hit = cand; break; }
+    }
+    if (!hit) return null;
+    out.push(hit);
+    i += hit.length;
+  }
+  return out;
+}
+
+function figXY(v, pts) {
+  if (typeof v === 'string' && pts[v]) return pts[v];
+  if (Array.isArray(v) && v.length === 2 && typeof v[0] !== 'string') {
+    const p = [Number(v[0]), Number(v[1])];
+    return isFinite(p[0]) && isFinite(p[1]) ? p : null;
+  }
+  return null;
+}
+
+function figSegment(v, pts) {
+  if (typeof v === 'string') {
+    const n = figNames(v, pts);
+    return n && n.length === 2 ? [pts[n[0]], pts[n[1]]] : null;
+  }
+  if (Array.isArray(v) && v.length === 2) {
+    if (typeof v[0] === 'string' && typeof v[1] === 'string') {
+      return pts[v[0]] && pts[v[1]] ? [pts[v[0]], pts[v[1]]] : null;
+    }
+    const a = figXY(v[0], pts);
+    const b = figXY(v[1], pts);
+    return a && b ? [a, b] : null;
+  }
+  return null;
+}
+
+function figureSvg(src) {
+  let spec;
+  try { spec = typeof src === 'string' ? JSON.parse(src) : src; } catch { return null; }
+  if (!spec || typeof spec !== 'object') return null;
+
+  // точки
+  const pts = {};
+  const rawPts = spec.points || {};
+  if (Array.isArray(rawPts)) {
+    for (const p of rawPts) if (p && p.name && p.at) pts[p.name] = [Number(p.at[0]), Number(p.at[1])];
+  } else {
+    for (const [n, xy] of Object.entries(rawPts)) {
+      if (Array.isArray(xy) && xy.length === 2) pts[n] = [Number(xy[0]), Number(xy[1])];
+    }
+  }
+  for (const [n, xy] of Object.entries(pts)) {
+    if (!isFinite(xy[0]) || !isFinite(xy[1])) delete pts[n];
+  }
+
+  const segs = [];
+  const polys = [];
+  const circles = [];
+  const arcs = [];
+  const rights = [];
+  const ticks = [];
+  const texts = [];
+
+  for (const s of spec.segments || []) {
+    if (s && typeof s === 'object' && !Array.isArray(s)) {
+      const e = figSegment(s.p, pts) || figSegment([s.from, s.to], pts);
+      if (e) segs.push({ e, dash: !!s.dash });
+    } else {
+      const e = figSegment(s, pts);
+      if (e) segs.push({ e, dash: false });
+    }
+  }
+  for (const p of spec.polygons || []) {
+    const n = Array.isArray(p) ? p : figNames(String(p), pts);
+    if (!n || n.length < 3) continue;
+    const xy = n.map((k) => pts[k]);
+    if (xy.some((v) => !v)) continue;
+    polys.push(xy);
+  }
+  for (const c of spec.circles || []) {
+    const center = figXY(c.center != null ? c.center : c.c, pts);
+    const r = Number(c.r);
+    if (center && isFinite(r) && r > 0) circles.push({ c: center, r });
+  }
+  for (const a of spec.arcs || []) {
+    const at = figXY(a.at, pts);
+    const f = figXY(a.from, pts);
+    const t = figXY(a.to, pts);
+    if (at && f && t) arcs.push({ at, f, t, r: Number(a.r) || 0.8 });
+  }
+  for (const a of spec.right || []) {
+    const at = figXY(a.at, pts);
+    const x = figXY(a.a, pts);
+    const y = figXY(a.b, pts);
+    if (at && x && y) rights.push({ at, x, y });
+  }
+  for (const t of spec.ticks || []) {
+    const e = figSegment(t.on, pts);
+    if (e) ticks.push({ e, n: Math.max(1, Math.min(3, Number(t.n) || 1)) });
+  }
+  for (const t of spec.texts || []) {
+    const at = figXY(t.at, pts);
+    if (at) texts.push({ at, text: String(t.text == null ? '' : t.text), dx: Number(t.dx) || 0, dy: Number(t.dy) || 0 });
+  }
+
+  // границы
+  const xs = [];
+  const ys = [];
+  const push = (p) => { xs.push(p[0]); ys.push(p[1]); };
+  Object.values(pts).forEach(push);
+  for (const c of circles) { xs.push(c.c[0] - c.r, c.c[0] + c.r); ys.push(c.c[1] - c.r, c.c[1] + c.r); }
+  texts.forEach((t) => push(t.at));
+  if (!xs.length) return null;
+
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const spanX = Math.max(maxX - minX, 1e-6);
+  const spanY = Math.max(maxY - minY, 1e-6);
+  const k = Math.min((FIG_W - 2 * FIG_PAD) / spanX, (FIG_H - 2 * FIG_PAD) / spanY);
+  const ox = (FIG_W - spanX * k) / 2;
+  const oy = (FIG_H - spanY * k) / 2;
+  // y в математике растёт вверх, в SVG — вниз
+  const px = (p) => ox + (p[0] - minX) * k;
+  const py = (p) => oy + (maxY - p[1]) * k;
+  const fp = (p) => `${px(p).toFixed(1)},${py(p).toFixed(1)}`;
+
+  const out = [];
+  for (const poly of polys) {
+    out.push(`<polygon points="${poly.map(fp).join(' ')}" fill="rgba(120,170,255,.10)" stroke="none"/>`);
+  }
+  for (const c of circles) {
+    out.push(`<circle cx="${px(c.c).toFixed(1)}" cy="${py(c.c).toFixed(1)}" r="${(c.r * k).toFixed(1)}" fill="none" stroke="#9fc0ff" stroke-width="1.7"/>`);
+  }
+  for (const s of segs) {
+    out.push(
+      `<line x1="${px(s.e[0]).toFixed(1)}" y1="${py(s.e[0]).toFixed(1)}" x2="${px(s.e[1]).toFixed(1)}" y2="${py(s.e[1]).toFixed(1)}" stroke="#9fc0ff" stroke-width="1.9" stroke-linecap="round"${s.dash ? ' stroke-dasharray="6 5"' : ''}/>`
+    );
+  }
+  for (const r of rights) {
+    const v = [px(r.at), py(r.at)];
+    const a = [px(r.x), py(r.x)];
+    const b = [px(r.y), py(r.y)];
+    const u = figUnit([a[0] - v[0], a[1] - v[1]]);
+    const w = figUnit([b[0] - v[0], b[1] - v[1]]);
+    const s = 13;
+    const p1 = [v[0] + u[0] * s, v[1] + u[1] * s];
+    const p3 = [v[0] + w[0] * s, v[1] + w[1] * s];
+    const p2 = [p1[0] + w[0] * s, p1[1] + w[1] * s];
+    out.push(`<path d="M${p1[0].toFixed(1)},${p1[1].toFixed(1)} L${p2[0].toFixed(1)},${p2[1].toFixed(1)} L${p3[0].toFixed(1)},${p3[1].toFixed(1)}" fill="none" stroke="#9fc0ff" stroke-width="1.4"/>`);
+  }
+  for (const a of arcs) {
+    const v = [px(a.at), py(a.at)];
+    const f = [px(a.f), py(a.f)];
+    const t = [px(a.t), py(a.t)];
+    const r = Math.max(12, a.r * k);
+    const a1 = Math.atan2(f[1] - v[1], f[0] - v[0]);
+    let a2 = Math.atan2(t[1] - v[1], t[0] - v[0]);
+    let d = a2 - a1;
+    while (d <= -Math.PI) d += 2 * Math.PI;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    a2 = a1 + d;
+    const s0 = [v[0] + Math.cos(a1) * r, v[1] + Math.sin(a1) * r];
+    const s1 = [v[0] + Math.cos(a2) * r, v[1] + Math.sin(a2) * r];
+    const sweep = d > 0 ? 1 : 0;
+    out.push(`<path d="M${s0[0].toFixed(1)},${s0[1].toFixed(1)} A${r.toFixed(1)},${r.toFixed(1)} 0 0 ${sweep} ${s1[0].toFixed(1)},${s1[1].toFixed(1)}" fill="none" stroke="#9fc0ff" stroke-width="1.4"/>`);
+  }
+  for (const t of ticks) {
+    const a = [px(t.e[0]), py(t.e[0])];
+    const b = [px(t.e[1]), py(t.e[1])];
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const u = figUnit([b[0] - a[0], b[1] - a[1]]);
+    const nm = [-u[1], u[0]];
+    for (let i = 0; i < t.n; i++) {
+      const off = (i - (t.n - 1) / 2) * 7;
+      const c = [m[0] + u[0] * off, m[1] + u[1] * off];
+      out.push(`<line x1="${(c[0] - nm[0] * 6).toFixed(1)}" y1="${(c[1] - nm[1] * 6).toFixed(1)}" x2="${(c[0] + nm[0] * 6).toFixed(1)}" y2="${(c[1] + nm[1] * 6).toFixed(1)}" stroke="#9fc0ff" stroke-width="1.4"/>`);
+    }
+  }
+
+  // подписи точек — «наружу» от центра фигуры
+  const pv = Object.values(pts);
+  const cx = pv.length ? pv.reduce((a, p) => a + p[0], 0) / pv.length : (minX + maxX) / 2;
+  const cy = pv.length ? pv.reduce((a, p) => a + p[1], 0) / pv.length : (minY + maxY) / 2;
+  const csx = ox + (cx - minX) * k;
+  const csy = oy + (maxY - cy) * k;
+  const hidden = new Set(spec.hideLabels || []);
+
+  for (const [name, p] of Object.entries(pts)) {
+    const vx = px(p);
+    const vy = py(p);
+    out.push(`<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="2.6" fill="#dfe9ff"/>`);
+    if (hidden.has(name)) continue;
+    let dx = vx - csx;
+    let dy = vy - csy;
+    const l = Math.hypot(dx, dy);
+    if (l < 1) { dx = 0.7; dy = -0.7; } else { dx /= l; dy /= l; }
+    out.push(
+      `<text x="${(vx + dx * 15).toFixed(1)}" y="${(vy + dy * 15).toFixed(1)}" fill="#dbe7ff" font-size="15" font-style="italic" font-family="Georgia,'Times New Roman',serif" text-anchor="middle" dominant-baseline="middle">${esc(name)}</text>`
+    );
+  }
+  for (const t of texts) {
+    out.push(
+      `<text x="${(px(t.at) + t.dx).toFixed(1)}" y="${(py(t.at) + t.dy).toFixed(1)}" fill="#dbe7ff" font-size="14" font-style="italic" font-family="Georgia,'Times New Roman',serif" text-anchor="middle" dominant-baseline="middle">${esc(t.text)}</text>`
+    );
+  }
+
+  return `<div class="figure"><svg viewBox="0 0 ${FIG_W} ${FIG_H}" width="${FIG_W}" height="${FIG_H}" role="img">${out.join('')}</svg></div>`;
+}
+
+// карточка задачи из банка (её присылает модель или её выбрал пользователь)
+function taskCard(t) {
+  const fig = t.figure ? figureSvg(t.figure) : '';
+  return (
+    `<div class="taskcard"><div class="tc-head">Задание №${esc(String(t.number))} · ${esc(t.topic || '')}</div>` +
+    `<div class="tc-body">${esc(t.statement || '').replace(/\n/g, '<br>')}</div>${fig}</div>`
+  );
+}
+
+// какую задачу имел в виду блок ```bank
+function bankLookup(raw) {
+  const cards = window.__bankCards || {};
+  if (cards[raw]) return cards[raw];
+  try {
+    const j = JSON.parse(raw);
+    if (j && j.id && cards[j.id]) return cards[j.id];
+  } catch {}
+  const last = window.__lastBankTask;
+  if (last && last.raw === raw) return last.task;
+  return null;
+}
+
+function renderMD(raw) {
+  let src = String(raw);
+  // незакрытый блок чертежа или задачи прячем, пока он не догрузился
+  if ((src.match(/```/g) || []).length % 2) {
+    const open = src.lastIndexOf('```');
+    if (/^```\s*(figure|bank)/i.test(src.slice(open))) src = src.slice(0, open);
+  }
+
+  // если задача из банка пришла со своим чертежом, свой рисунок модели не рисуем
+  let bankHasFig = false;
+  {
+    const bm = src.match(/```bank\s*\n([\s\S]*?)```/);
+    if (bm) {
+      const bt = bankLookup(bm[1].trim());
+      bankHasFig = !!(bt && bt.figure);
+    }
+  }
+
+  const tokens = [];
+  let text = src.replace(/```[\s\S]*?```|\$\$[\s\S]*?\$\$|\$[^$\n]+\$|`[^`\n]+`/g, (m) => {
+    const i = tokens.push(m) - 1;
+    return `\u0000${i}\u0000`;
+  });
+
+  text = esc(text);
+  text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  text = text.replace(/\n/g, '<br>');
+
+  text = text.replace(/\u0000(\d+)\u0000/g, (_m, i) => {
+    const t = tokens[Number(i)];
+    if (t.startsWith('```')) {
+      const body = t.slice(3, -3);
+      const m = body.match(/^\s*([a-zа-я]+)\s*\n([\s\S]*)$/i);
+      const lang = m ? m[1].toLowerCase() : '';
+      if (lang === 'figure') {
+        if (bankHasFig) return ''; // чертёж уже есть в карточке задачи из банка
+        const svg = figureSvg(m[2]);
+        if (svg) return svg;
+        return `<pre>${esc(body.trim())}</pre>`; // не разобрали — покажем как есть
+      }
+      if (lang === 'bank') {
+        const card = bankLookup(m[2].trim());
+        if (card) return taskCard(card);
+        return '<div class="taskcard"><div class="tc-body">Задача из банка — не нашёл такую</div></div>';
+      }
+      return `<pre>${esc(body.trim())}</pre>`;
+    }
+    if (t.startsWith('`')) return `<code>${esc(t.slice(1, -1))}</code>`;
+
+    let display = false;
+    let expr = t;
+    if (t.startsWith('$$')) { display = true; expr = t.slice(2, -2); }
+    else if (t.startsWith('$')) { expr = t.slice(1, -1); }
+
+    try {
+      return window.katex
+        ? katex.renderToString(expr, { displayMode: display, throwOnError: false })
+        : esc(t);
+    } catch {
+      return esc(t);
+    }
+  });
+
+  return text;
+}
+
+// ---------- сообщения ----------
+function addMessage(role, content, meta, persona) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
+  const who = document.createElement('div');
+  who.className = 'who';
+  const per = persona ? personas.find((p) => p.id === persona) : null;
+  if (role === 'user') {
+    who.textContent = 'Я';
+  } else if (per && per.id !== 'default') {
+    who.textContent = per.emoji || per.short || 'ИИ';
+    if (per.id === 'tsundere') { who.classList.add('tsun'); wrap.classList.add('tsun'); }
+  } else {
+    who.textContent = 'ИИ';
+  }
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  const body = document.createElement('div');
+  body.className = 'body';
+  bubble.appendChild(body);
+  bubble._body = body;
+
+  if (Array.isArray(content)) {
+    for (const part of content) {
+      if (part.type === 'image_url') {
+        const img = document.createElement('img');
+        img.src = part.image_url.url;
+        body.appendChild(img);
+      } else if (part.type === 'text') {
+        const d = document.createElement('div');
+        d.innerHTML = renderMD(part.text);
+        body.appendChild(d);
+      }
+    }
+  } else {
+    body.innerHTML = renderMD(content);
+  }
+
+  if (meta) {
+    const tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.textContent = meta;
+    bubble.appendChild(tag);
+  }
+
+  wrap.append(who, bubble);
+  log.appendChild(wrap);
+  $('main').scrollTop = $('main').scrollHeight;
+  return bubble;
+}
+
+function closeDrawer() {
+  $('side').classList.remove('open');
+  $('backdrop').classList.remove('open');
+}
+$('menuBtn').onclick = () => {
+  $('side').classList.toggle('open');
+  $('backdrop').classList.toggle('open');
+};
+$('backdrop').onclick = closeDrawer;
+
+// ---------- банк задач ----------
+async function loadTasks() {
+  const ul = $('tasks');
+  ul.innerHTML = '';
+  bankTasks = [];
+  let r;
+  try { r = await fetch('/api/bank?subject=' + encodeURIComponent(subject)); } catch { $('bankTitle').textContent = 'банк недоступен'; return; }
+  if (!r.ok) {
+    $('bankTitle').textContent = 'Банка для этого предмета нет';
+    ul.innerHTML = '<li class="empty">—</li>';
+    return;
+  }
+  const b = await r.json();
+  bankTasks = b.tasks || [];
+  $('bankTitle').textContent = `${b.title} · ${bankTasks.length} задач`;
+  for (const t of bankTasks) {
+    const li = document.createElement('li');
+    li.className = 'task';
+    li.dataset.id = t.id;
+    li.innerHTML = `<b>№${t.number}</b><span>${esc(t.topic)}</span>`;
+    li.onclick = () => startTask(t);
+    ul.appendChild(li);
+  }
+  highlightTask();
+}
+
+function highlightTask() {
+  document.querySelectorAll('li.task').forEach((li) => {
+    li.classList.toggle('active', !!activeTask && li.dataset.id === activeTask.id);
+  });
+}
+
+function renderTaskBar() {
+  const bar = $('taskBar');
+  if (!activeTask) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const fig = activeTask.figure ? figureSvg(activeTask.figure) : '';
+  $('taskText').innerHTML = `<b>Задание №${activeTask.number} · ${esc(activeTask.topic)}</b>${esc(activeTask.statement).replace(/\n/g, '<br>')}${fig}`;
+}
+$('taskClear').onclick = () => { switchTask(null); };
+
+// смена задачи: прошлую попытку тихо отправляем в статистику
+function switchTask(next) {
+  const prev = activeTask;
+  if (prev && (!next || next.id !== prev.id)) maybeAutoAssess(prev);
+  activeTask = next || null;
+  attemptStart = history.length;
+  attemptGraded = false;
+  renderTaskBar();
+  highlightTask();
+}
+
+function resetAttempt() {
+  attemptStart = history.length;
+  attemptGraded = false;
+}
+
+function startTask(t) {
+  if (streaming) return;
+  newDialog();
+  switchTask(t);
+  sessionTitle = `№${t.number} ${t.topic}`;
+  renderTaskBar();
+  closeDrawer();
+  $('input').value = `Давай разберём задание №${t.number} из банка. Начни с первого шага.`;
+  send();
+}
+
+// ---------- оценка попытки и панель прогресса ----------
+function showAssessCard(rep) {
+  const score = Math.max(0, Math.min(1, Number(rep.score) || 0));
+  const lv = score >= 0.75 ? 'strong' : score >= 0.5 ? 'mid' : 'weak';
+  const label = rep.solved === 'yes' ? '✅ решено' : rep.solved === 'partial' ? '🟡 частично' : '❌ не получилось';
+  const needs = (rep.needsWork || []).filter(Boolean).slice(0, 3);
+  const errs = (rep.errors || []).map((e) => (typeof e === 'string' ? e : e && e.type)).filter(Boolean).slice(0, 3);
+  const html =
+    `<div class="assesscard"><div class="ac-head">🏁 Разбор попытки · ${label} · ${Math.round(score * 100)}%</div>` +
+    `<div class="bar"><i class="lv-${lv}" style="width:${Math.round(score * 100)}%"></i></div>` +
+    (rep.summary ? `<div class="ac-sum">${esc(rep.summary)}</div>` : '') +
+    (needs.length ? `<div class="ac-sub">Что подтянуть:</div><ul>${needs.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '') +
+    (errs.length ? `<div class="ac-sub">Ошибки: ${esc(errs.join(', '))}</div>` : '') +
+    `</div>`;
+  const wrap = document.createElement('div');
+  wrap.className = 'msg bot';
+  wrap.innerHTML = `<div class="bubble"><div class="body">${html}</div></div>`;
+  log.appendChild(wrap);
+  $('main').scrollTop = $('main').scrollHeight;
+}
+
+async function assessAttempt({ silent = false, task = null, msgs = null } = {}) {
+  const t = task || activeTask;
+  if (!t || assessing) return;
+  const dialog = msgs || history.slice(attemptStart);
+  if (!dialog.some((m) => m.role === 'user')) {
+    if (!silent) hint('Пока нечего оценивать — сначала порешай с репетитором.');
+    return;
+  }
+  assessing = true;
+  const btn = $('assessBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ …'; }
+  try {
+    const r = await fetch('/api/assess', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: t.subject || subject, taskId: t.id, messages: dialog, modelId: $('model').value }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+    attemptGraded = true;
+    setProgressButton(j.summary);
+    if (silent) hint('Попытка ушла в статистику — смотри «📊 Прогресс».');
+    else showAssessCard(j.report);
+  } catch (e) {
+    if (!silent) hint('Не удалось оценить: ' + e.message);
+  } finally {
+    assessing = false;
+    if (btn) { btn.disabled = false; btn.textContent = '🏁 Разбор'; }
+  }
+}
+
+// тихая оценка, когда бросаем задачу (взяли другую, начали новый диалог)
+function maybeAutoAssess(prevTask) {
+  if (attemptGraded || assessing || !prevTask) return;
+  const dialog = history.slice(attemptStart);
+  if (dialog.filter((m) => m.role === 'user').length < 2) return; // слишком коротко, нечего оценивать
+  assessAttempt({ silent: true, task: prevTask, msgs: dialog });
+}
+
+// ---------- панель прогресса ----------
+function setProgressButton(summary) {
+  const b = $('progressBtn');
+  if (!b) return;
+  b.textContent = summary && summary.total ? `📊 Прогресс · ${Math.round(summary.totalScore * 100)}%` : '📊 Прогресс и слабые места';
+}
+
+async function refreshProgress() {
+  try {
+    const r = await fetch('/api/profile', { cache: 'no-store' });
+    setProgressButton((await r.json()).summary);
+  } catch {}
+}
+
+function closeProgress() {
+  $('prof').classList.remove('open');
+  $('profBack').classList.remove('open');
+}
+
+async function openProgress() {
+  let s = { total: 0, topics: [], errors: [], weak: [], strong: [], recs: [], totalScore: 0 };
+  try {
+    const r = await fetch('/api/profile', { cache: 'no-store' });
+    s = (await r.json()).summary || s;
+  } catch {}
+  const el = $('profBody');
+  const head = `<button class="prof-close" id="profClose" title="Закрыть">×</button><h3>Прогресс ученика</h3>`;
+
+  if (!s.total) {
+    el.innerHTML =
+      head +
+      `<p class="muted">Пока нет данных. Возьми задачу из банка и разбери её с репетитором — попытка попадёт в статистику сама (или вручную, кнопкой «🏁 Разбор» в полоске задания).</p>`;
+    $('profClose').onclick = closeProgress;
+  } else {
+    const rows = s.topics
+      .map(
+        (t) =>
+          `<div class="pt-row"><div class="pt-name">${esc(t.topic)} <small>${t.yes}/${t.attempts} верно</small></div>` +
+          `<div class="bar"><i class="lv-${t.level}" style="width:${Math.round(t.score * 100)}%"></i></div>` +
+          `<div class="pt-val">${Math.round(t.score * 100)}%</div></div>`
+      )
+      .join('');
+    const errs = s.errors.slice(0, 6).map((e) => `<span class="chip">${esc(e.type)} ×${e.n}</span>`).join('');
+    const recs = s.recs
+      .map(
+        (r) =>
+          `<div class="rec"><div>${esc(r.topic)}<small>${esc(r.reason)}</small></div>` +
+          `<button data-topic="${esc(r.topic)}" data-subject="${esc(r.subject)}">Дай задачу</button></div>`
+      )
+      .join('');
+    const strong = s.strong.length
+      ? `<h4>Сильные темы</h4><div class="chips">${s.strong
+          .map((t) => `<span class="chip">${esc(t.topic)} · ${Math.round(t.score * 100)}%</span>`)
+          .join('')}</div>`
+      : '';
+
+    el.innerHTML =
+      head +
+      `<div class="prof-top"><div class="big">${Math.round(s.totalScore * 100)}%</div>` +
+      `<div class="muted">разборов: <b>${s.total}</b><br>слабых тем: <b>${s.weak.length}</b></div></div>` +
+      (recs ? `<h4>Что проработать</h4>${recs}` : '') +
+      `<h4>Темы</h4>${rows}` +
+      strong +
+      (errs ? `<h4>Частые ошибки</h4><div class="chips">${errs}</div>` : '') +
+      `<div class="prof-foot"><button id="profReset" class="danger">Сбросить статистику</button></div>`;
+
+    $('profClose').onclick = closeProgress;
+    el.querySelectorAll('.rec button').forEach((b) => {
+      b.onclick = async () => {
+        const topic = b.dataset.topic;
+        const subj = b.dataset.subject;
+        closeProgress();
+        if (subj && subj !== subject) await switchSubject(subj);
+        $('input').value = `Дай задачу из банка по теме «${topic}».`;
+        send();
+      };
+    });
+    const rb = el.querySelector('#profReset');
+    if (rb) {
+      rb.onclick = async () => {
+        if (!confirm('Сбросить всю статистику ученика?')) return;
+        await fetch('/api/profile', { method: 'DELETE' });
+        setProgressButton(null);
+        openProgress();
+      };
+    }
+  }
+  $('prof').classList.add('open');
+  $('profBack').classList.add('open');
+}
+
+$('assessBtn').onclick = () => assessAttempt({});
+$('progressBtn').onclick = () => { closeDrawer(); openProgress(); };
+$('profBack').onclick = closeProgress;
+
+// ---------- сессии ----------
+async function refreshSessions() {
+  let list = [];
+  try {
+    const r = await fetch('/api/sessions');
+    list = (await r.json()).sessions || [];
+  } catch { /* ignore */ }
+  const ul = $('sessions');
+  ul.innerHTML = '';
+  if (!list.length) { ul.innerHTML = '<li class="empty">пока пусто — начни диалог</li>'; return; }
+  for (const s of list) {
+    const li = document.createElement('li');
+    li.className = 'sess' + (s.id === sessionId ? ' active' : '');
+    const subj = SUBJECTS.find((x) => x.id === s.subject);
+    const dt = new Date(s.updatedAt || Date.now());
+    const d = dt.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) + ' ' + dt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    li.innerHTML = `<div class="t"><b>${esc((subj ? subj.icon + ' ' : '') + s.title)}</b><small>${d} · ${s.count} сообщ.</small></div><button class="del" title="Удалить">×</button>`;
+    li.querySelector('.del').onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm(`Удалить сессию «${s.title}»?`)) return;
+      await fetch('/api/sessions/' + encodeURIComponent(s.id), { method: 'DELETE' });
+      if (s.id === sessionId) newDialog();
+      else refreshSessions();
+    };
+    li.onclick = () => loadSession(s.id);
+    ul.appendChild(li);
+  }
+}
+
+async function loadSession(id) {
+  if (streaming) return;
+  let s;
+  try {
+    const r = await fetch('/api/sessions/' + encodeURIComponent(id));
+    if (!r.ok) throw 0;
+    s = await r.json();
+  } catch {
+    sessionId = null; localStorage.removeItem('sessionId'); return;
+  }
+  sessionId = s.id;
+  sessionTitle = s.title || 'Диалог';
+  localStorage.setItem('sessionId', sessionId);
+  subject = s.subject || 'math';
+  localStorage.setItem('subject', subject);
+  if (s.persona && personas.some((p) => p.id === s.persona)) {
+    personaId = s.persona;
+    localStorage.setItem('personaId', personaId);
+    $('personaSel').value = personaId;
+  }
+  renderSubjects();
+  history = Array.isArray(s.messages) ? s.messages : [];
+  stopSpeech();
+  log.innerHTML = '';
+  for (const m of history) addMessage(m.role === 'user' ? 'user' : 'assistant', m.content, null, m.role === 'user' ? null : personaId);
+  applyPersona({ keepVoice: false });
+  if (s.modelId) {
+    const sel = $('model');
+    if ([...sel.options].some((o) => o.value === s.modelId)) sel.value = s.modelId;
+  }
+  await loadTasks();
+  activeTask = s.taskId ? (bankTasks.find((t) => t.id === s.taskId) || null) : null;
+  resetAttempt();
+  renderTaskBar();
+  highlightTask();
+  refreshSessions();
+  closeDrawer();
+}
+
+function newDialog() {
+  if (streaming) return;
+  switchTask(null);   // прошлую попытку тихо отдаём в статистику (до очистки history)
+  history = [];
+  attemptStart = 0;
+  attemptGraded = false;
+  sessionId = null;
+  sessionTitle = 'Новый диалог';
+  localStorage.removeItem('sessionId');
+  log.innerHTML = '';
+  clearImage();
+  stopSpeech();
+  refreshSessions();
+  closeDrawer();
+  $('input').focus();
+}
+$('reset').onclick = newDialog;
+$('newSess').onclick = newDialog;
+
+async function persist() {
+  if (!history.length) return;
+  try {
+    const body = {
+      id: sessionId,
+      title: sessionTitle,
+      subject,
+      persona: personaId,
+      modelId: $('model').value,
+      taskId: activeTask?.id || null,
+      messages: history,
+    };
+    const r = await fetch('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const j = await r.json();
+    if (j.id) { sessionId = j.id; localStorage.setItem('sessionId', sessionId); }
+  } catch {}
+  refreshSessions();
+}
+
+// ---------- отправка ----------
+// Ответ оборвался на полуслове? (провайдер иногда режет стрим и ставит finish=stop)
+function looksCut(t) {
+  const s = String(t || '').trimEnd();
+  if (!s) return false;
+  if (((s.match(/\$\$/g) || []).length) % 2) return true;              // открыт $$ без закрытия
+  if (((s.replace(/\$\$/g, '').match(/\$/g) || []).length) % 2) return true; // незакрытая $...$
+  if ((s.match(/```/g) || []).length % 2) return true;                 // незакрытый блок кода
+  if (/[,:;—–\-(\[«"']$/.test(s)) return true;                         // висячий знак
+  if (s.length >= 60 && /[а-яёa-z]$/i.test(s)) return true;            // длинная фраза без точки
+  return false;
+}
+
+// один запрос к модели, копит текст в state.acc (новый или продолжение оборванного)
+function applyDelta(bubble, state, piece) {
+  state.acc += piece;
+  bubble._body.innerHTML = renderMD(state.acc);
+  bubble.classList.add('typing');
+  $('main').scrollTop = $('main').scrollHeight;
+  // речь не запускаем по мере генерации: озвучим, когда ответ будет целиком
+}
+
+async function streamAnswer(bubble, state) {
+  const res = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messages: history,
+      modelId: $('model').value,
+      subject,
+      persona: personaId,
+      taskId: activeTask?.id || null,
+    }),
+  });
+  if (!res.ok) throw new Error('сервер ответил ' + res.status);
+
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      let evt;
+      try { evt = JSON.parse(line.slice(5)); } catch { continue; }
+
+      if (evt.type === 'model') {
+        state.meta = evt.label;
+        setStatus(`отвечает: ${evt.label}`, 'ok');
+      } else if (evt.type === 'delta') {
+        applyDelta(bubble, state, evt.text);
+      } else if (evt.type === 'fallback') {
+        addMessage('assistant', `⚠ ${evt.from} не ответила (${evt.reason}) — переключаюсь на другую модель.`);
+      } else if (evt.type === 'error') {
+        bubble._body.textContent = '⚠ ' + evt.error;
+      } else if (evt.type === 'done') {
+        state.finish = evt.finish || null;
+      } else if (evt.type === 'task') {
+        if (evt.task) {
+          window.__bankCards = window.__bankCards || {};
+          const raw = String(evt.raw || '').trim();
+          window.__bankCards[evt.task.id] = evt.task;
+          if (raw) window.__bankCards[raw] = evt.task;
+          window.__lastBankTask = { raw, task: evt.task };
+          state.bankTask = evt.task;
+        }
+      }
+    }
+  }
+}
+
+async function send() {
+  if (streaming) return;
+  const text = $('input').value.trim();
+  if (!text && !pendingImage) return;
+
+  const parts = [];
+  if (text) parts.push({ type: 'text', text });
+  if (pendingImage) parts.push({ type: 'image_url', image_url: { url: pendingImage } });
+
+  const content = parts.length === 1 && parts[0].type === 'text' ? text : parts;
+  addMessage('user', content);
+  history.push({ role: 'user', content });
+
+  if (sessionTitle === 'Новый диалог') {
+    sessionTitle = activeTask ? `№${activeTask.number} ${activeTask.topic}` : (text || 'Фото задачи').slice(0, 60);
+  }
+
+  $('input').value = '';
+  clearImage();
+  autoGrow();
+  streaming = true;
+  $('send').disabled = true;
+
+  stopSpeech();
+  // если режим диалога сейчас слушает — прекращаем: отвечает модель
+  if (listening) {
+    if (asrReady) stopRecorder(true);
+    else if (rec) { try { rec.abort(); } catch {} }
+  }
+
+  const bubble = addMessage('assistant', '', null, personaId);
+  bubble.classList.add('typing');
+  const state = { acc: '', meta: '', finish: null, bankTask: null };
+  let retried = false;
+
+  try {
+    await streamAnswer(bubble, state);
+
+    // ответ оборвался (провайдер/лимит) — запрашиваем заново и берём лучший вариант
+    if (looksCut(state.acc)) {
+      const first = state.acc;
+      const note = document.createElement('div');
+      note.className = 'tag';
+      note.textContent = 'ответ оборвался — пробую ещё раз…';
+      bubble.appendChild(note);
+
+      stopSpeech();
+      state.acc = '';
+      state.meta = '';
+      bubble._body.innerHTML = '';
+      try {
+        await streamAnswer(bubble, state);
+      } catch {
+        state.acc = '';
+      }
+      note.remove();
+      retried = true;
+      if (!state.acc || state.acc.length < first.length) {
+        state.acc = first;
+        bubble._body.innerHTML = renderMD(first);
+      }
+    }
+
+    bubble.classList.remove('typing');
+    if (state.acc) {
+      history.push({ role: 'assistant', content: state.acc });
+      // модель прислала задачу из банка — прикрепляем её к диалогу
+      if (state.bankTask) {
+        switchTask(state.bankTask);
+        sessionTitle = `№${state.bankTask.number} ${state.bankTask.topic || ''}`.trim();
+        renderTaskBar();
+        highlightTask();
+      }
+      bubble._body.innerHTML = renderMD(state.acc);
+      if (state.meta || retried) {
+        const tag = document.createElement('div');
+        tag.className = 'tag';
+        tag.textContent = state.meta + (retried ? ' · повтор' : '');
+        bubble.appendChild(tag);
+      }
+      if ($('voice').checked) speakText(state.acc);
+    }
+  } catch (e) {
+    bubble.classList.remove('typing');
+    if (state.acc) {
+      // часть ответа уже есть — не теряем её, просто помечаем
+      bubble._body.innerHTML = renderMD(state.acc);
+      history.push({ role: 'assistant', content: state.acc });
+      const tag = document.createElement('div');
+      tag.className = 'tag';
+      tag.textContent = '⚠ ' + e.message;
+      bubble.appendChild(tag);
+      if ($('voice').checked) speakText(state.acc);
+    } else {
+      bubble._body.textContent = '⚠ Ошибка: ' + e.message;
+    }
+  } finally {
+    streaming = false;
+    $('send').disabled = false;
+    $('input').focus();
+    persist();
+    // озвучка выключена или говорить нечего — слушаем следующую реплику сами
+    if (dialogueOn && !ttsBusy) setTimeout(maybeListen, 400);
+  }
+}
+
+// ---------- изображения ----------
+function clearImage() {
+  pendingImage = null;
+  document.querySelectorAll('.thumb').forEach((t) => t.remove());
+  $('hint').textContent = 'Фото → модель читает условие → ведёт по шагам. Голос распознаётся и озвучивается.';
+}
+
+$('shot').onclick = () => $('file').click();
+
+async function attachImage(blob) {
+  if (!blob) return;
+  // сжимаем: длинная сторона <= 1400 px
+  let bmp;
+  try { bmp = await createImageBitmap(blob); } catch { $('hint').textContent = 'Не удалось открыть это изображение.'; return; }
+  const scale = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale);
+  c.height = Math.round(bmp.height * scale);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  pendingImage = c.toDataURL('image/jpeg', 0.82);
+
+  document.querySelectorAll('.thumb').forEach((t) => t.remove());
+  const t = document.createElement('div');
+  t.className = 'thumb';
+  t.innerHTML = `<img src="${pendingImage}"><button title="Убрать">×</button>`;
+  t.querySelector('button').onclick = clearImage;
+  document.querySelector('.composer').prepend(t);
+  $('hint').textContent = 'Фото прикреплено — напиши вопрос или просто отправь.';
+}
+
+$('file').onchange = async (e) => {
+  const f = e.target.files?.[0];
+  if (f) await attachImage(f);
+  e.target.value = '';
+};
+
+// вставка картинки из буфера (Ctrl+V)
+document.addEventListener('paste', async (e) => {
+  const items = e.clipboardData?.items || [];
+  for (const it of items) {
+    if (it.type.startsWith('image/')) {
+      const f = it.getAsFile();
+      if (f) { await attachImage(f); e.preventDefault(); }
+      return;
+    }
+  }
+});
+
+// ---------- голос: распознавание + режим диалога ----------
+// Два пути распознавания:
+//   1) локальный ASR (/api/asr -> Whisper внутри OmniVoice) — запись с VAD, без интернета;
+//   2) браузерный SpeechRecognition — запасной, работает только онлайн.
+// Цикл диалога: слушаем -> распознали -> отправляем -> отвечаем голосом -> снова слушаем.
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+let asrReady = false;                                  // локальный ASR доступен
+let asrEngine = '';
+let dialogueOn = localStorage.getItem('dialogueOn') === '1';
+let listening = false;                                 // идёт запись/распознавание
+let ttsBusy = false;                                   // идёт синтез/проигрывание
+let pendingFinal = '';                                 // финал браузерного распознавания
+let recAutoSend = false;                               // отправлять сразу после распознавания
+let recCancelled = false;                              // запись прервана вручную
+
+function hint(t) { const el = $('hint'); if (el) el.textContent = t; }
+
+function setTalkState(label) {
+  const b = $('talk');
+  if (!b) return;
+  b.textContent = label && dialogueOn ? `🗣 ${label}` : (dialogueOn ? '🗣 Диалог · вкл' : '🗣 Диалог');
+}
+
+if (SR) {
+  rec = new SR();
+  rec.lang = 'ru-RU';
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.onresult = (e) => {
+    let txt = '';
+    let fin = '';
+    for (let i = 0; i < e.results.length; i++) {
+      txt += e.results[i][0].transcript;
+      if (e.results[i].isFinal) fin += e.results[i][0].transcript;
+    }
+    $('input').value = txt;
+    autoGrow();
+    if (fin.trim()) pendingFinal = fin.trim();
+  };
+  rec.onend = () => {
+    listening = false;
+    $('mic').classList.remove('on');
+    const text = (pendingFinal || $('input').value).trim();
+    pendingFinal = '';
+    if (dialogueOn) {
+      if (text) { $('input').value = text; send(); }
+      else setTimeout(maybeListen, 400);   // ничего не сказал — слушаем дальше
+      return;
+    }
+    $('input').focus();
+    setTalkState('');
+  };
+  rec.onerror = (e) => {
+    listening = false;
+    $('mic').classList.remove('on');
+    if (e.error === 'no-speech' || e.error === 'aborted') {
+      if (dialogueOn) setTimeout(maybeListen, 500);
+      return;
+    }
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      hint('Браузер не дал микрофон — разреши доступ для этого сайта.');
+      setDialogue(false);
+      return;
+    }
+    hint('Микрофон: ' + e.error);
+  };
+} else {
+  $('mic').disabled = true;
+  $('mic').title = 'Браузер не поддерживает распознавание речи';
+}
+
+// ----- запись с VAD для локального ASR -----
+let micStream = null;
+let mediaRec = null;
+let recParts = [];
+let vadTimer = null;
+let vadCtx = null;
+let vadSpeech = false;
+let vadSilence = 0;
+let vadT0 = 0;
+
+async function ensureMic() {
+  if (micStream && micStream.getAudioTracks().some((t) => t.readyState === 'live')) return micStream;
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  return micStream;
+}
+
+async function startRecorder() {
+  if (listening) return;
+  if (!window.MediaRecorder) { hint('Браузер не умеет записывать звук.'); return; }
+  let stream;
+  try {
+    stream = await ensureMic();
+  } catch (e) {
+    hint('Нет доступа к микрофону: ' + e.message);
+    setDialogue(false);
+    return;
+  }
+  listening = true;
+  recCancelled = false;
+  recParts = [];
+  vadSpeech = false;
+  vadSilence = 0;
+  vadT0 = performance.now();
+  $('mic').classList.add('on');
+  setTalkState('слушаю…');
+
+  const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+    ? 'audio/webm;codecs=opus'
+    : (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus') ? 'audio/ogg;codecs=opus' : '');
+  try {
+    mediaRec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined);
+  } catch {
+    mediaRec = new MediaRecorder(stream);
+  }
+  mediaRec.ondataavailable = (e) => { if (e.data && e.data.size) recParts.push(e.data); };
+  mediaRec.onstop = onRecorderStop;
+  mediaRec.start();
+
+  // VAD: RMS громкости, конец реплики — ~0.9 с тишины
+  const AC = window.AudioContext || window.webkitAudioContext;
+  vadCtx = new AC();
+  try { vadCtx.resume(); } catch {}   // без user gesture контекст бывает «suspended»
+  const src = vadCtx.createMediaStreamSource(stream);
+  const an = vadCtx.createAnalyser();
+  an.fftSize = 1024;
+  an.smoothingTimeConstant = 0.35;
+  src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+
+  vadTimer = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / buf.length);
+    const now = performance.now();
+    if (rms > 0.012) {
+      if (!vadSpeech) { vadSpeech = true; $('mic').classList.add('listening'); }
+      vadSilence = 0;
+    } else if (vadSpeech) {
+      if (!vadSilence) vadSilence = now;
+      if (now - vadSilence > 900) return stopRecorder();
+    }
+    const long = now - vadT0;
+    if (long > 60000) return stopRecorder();               // слишком долго
+    if (!vadSpeech && long > 7000) return stopRecorder();  // тишина — слушаем снова
+  }, 70);
+}
+
+function stopRecorder(cancel = false) {
+  recCancelled = cancel;
+  if (vadTimer) { clearInterval(vadTimer); vadTimer = null; }
+  if (vadCtx) { try { vadCtx.close(); } catch {} vadCtx = null; }
+  $('mic').classList.remove('listening');
+  if (mediaRec && mediaRec.state !== 'inactive') {
+    try { mediaRec.stop(); } catch {}
+  } else {
+    listening = false;
+    $('mic').classList.remove('on');
+    if (cancel) setTalkState('');
+  }
+}
+
+async function onRecorderStop() {
+  listening = false;
+  $('mic').classList.remove('on', 'listening');
+  const parts = recParts;
+  recParts = [];
+  if (recCancelled) { recCancelled = false; setTalkState(''); return; }
+
+  const blob = new Blob(parts, { type: (parts[0] && parts[0].type) || 'audio/webm' });
+  if (!vadSpeech || blob.size < 1200) {
+    if (dialogueOn) setTimeout(maybeListen, 300);
+    else setTalkState('');
+    return;
+  }
+  setTalkState('распознаю…');
+  try {
+    const wav = await blobToWav16k(blob);
+    const r = await fetch('/api/asr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'audio/wav' },
+      body: wav,
+    });
+    const j = await r.json().catch(() => ({}));
+    const text = String(j.text || '').trim();
+    if (!r.ok || !text) {
+      hint('Распознавание: ' + (j.error || 'не расслышал') + ' — повтори.');
+      if (dialogueOn) setTimeout(maybeListen, 700);
+      else setTalkState('');
+      return;
+    }
+    $('input').value = text;
+    autoGrow();
+    if (recAutoSend || dialogueOn) send();
+    else { $('input').focus(); setTalkState(''); }
+  } catch (e) {
+    hint('Распознавание не удалось: ' + e.message);
+    if (dialogueOn) setTimeout(maybeListen, 900);
+    else setTalkState('');
+  }
+}
+
+// webm/opus -> PCM16 WAV 16 кГц моно (Whisper ждёт именно это)
+function encodeWav16k(samples, sr) {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVE');
+  w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  let o = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    o += 2;
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+async function blobToWav16k(blob) {
+  const ab = await blob.arrayBuffer();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  let audio;
+  try {
+    audio = await ctx.decodeAudioData(ab);
+  } finally {
+    try { ctx.close(); } catch {}
+  }
+  const len = audio.length;
+  const ch = audio.numberOfChannels;
+  const mono = new Float32Array(len);
+  for (let c = 0; c < ch; c++) {
+    const d = audio.getChannelData(c);
+    for (let i = 0; i < len; i++) mono[i] += d[i] / ch;
+  }
+  const target = 16000;
+  const ratio = audio.sampleRate / target;
+  const outLen = Math.max(1, Math.floor(len / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(len - 1, i0 + 1);
+    const f = pos - i0;
+    out[i] = mono[i0] * (1 - f) + mono[i1] * f;
+  }
+  return encodeWav16k(out, target);
+}
+
+// ----- управление режимом диалога -----
+function setDialogue(on) {
+  dialogueOn = !!on;
+  localStorage.setItem('dialogueOn', dialogueOn ? '1' : '0');
+  $('talk').classList.toggle('on', dialogueOn);
+  if (dialogueOn) {
+    setTalkState('слушаю…');
+    hint(
+      asrReady
+        ? `Режим диалога: говори — отвечу голосом и снова буду слушать. Распознавание: ${asrEngine}.`
+        : 'Режим диалога: распознавание через браузер (нужен интернет). Говори, я отвечу голосом.'
+    );
+    if (!streaming && !ttsBusy) maybeListen();
+  } else {
+    stopRecorder(true);
+    if (rec) { try { rec.abort(); } catch {} }
+    listening = false;
+    $('mic').classList.remove('on', 'listening');
+    setTalkState('');
+    hint('Фото → модель читает условие → ведёт по шагам. Голос распознаётся и озвучивается.');
+  }
+}
+
+function startBrowserSR() {
+  if (!rec || listening) return false;
+  pendingFinal = '';
+  listening = true;
+  $('input').value = '';
+  $('mic').classList.add('on');
+  setTalkState('слушаю…');
+  try {
+    rec.start();
+    return true;
+  } catch {
+    listening = false;
+    $('mic').classList.remove('on');
+    return false;
+  }
+}
+
+function maybeListen() {
+  if (!dialogueOn || listening || streaming || ttsBusy) return;
+  if (asrReady) { startRecorder(); return; }
+  if (rec) { startBrowserSR(); return; }
+  hint('Нет распознавания: локальный ASR не запущен, браузер микрофон не поддерживает.');
+  setDialogue(false);
+}
+
+// вызывается, когда озвучка закончилась и очередь пуста
+function onSpeechIdle() {
+  ttsBusy = false;
+  if (dialogueOn && !streaming) {
+    setTalkState('слушаю…');
+    setTimeout(maybeListen, 250);
+  } else {
+    setTalkState('');
+  }
+}
+
+async function checkAsr() {
+  try {
+    const r = await fetch('/api/asr/health', { cache: 'no-store' });
+    const j = await r.json();
+    asrReady = !!j.ok;
+    asrEngine = j.ok ? (j.model || j.engine || 'локальный ASR') : '';
+  } catch {
+    asrReady = false;
+    asrEngine = '';
+  }
+  const t = $('talk');
+  if (t) {
+    t.title = asrReady
+      ? `Режим диалога · распознавание: ${asrEngine}`
+      : 'Режим диалога · распознавание через браузер (нужен интернет)';
+  }
+}
+
+$('talk').onclick = () => setDialogue(!dialogueOn);
+
+$('mic').onclick = () => {
+  if (listening) {
+    if (asrReady) stopRecorder(true);
+    else if (rec) { try { rec.stop(); } catch {} }
+    return;
+  }
+  if (dialogueOn) { maybeListen(); return; }
+  recAutoSend = false;
+  if (asrReady) startRecorder();
+  else startBrowserSR();
+};
+
+// ---------- голос: озвучка локальным нейро-TTS ----------
+// Голос = персона (её id соответствует голосу в tts_service.py).
+// Параллельно грузим до 2 предложений, играем по порядку — так речь почти без пауз.
+const TTS_VOICES = {
+  default:  { id: 'narrator', label: '🎓 Тёплый женский' },
+  tsundere: { id: 'tsundere', label: '💢 Цундере' },
+  sensei:   { id: 'sensei',   label: '🥋 Сенсей' },
+};
+
+let ttsReady = false;
+let ttsEngine = 'browser'; // 'local' | 'browser'
+
+function curVoiceId() {
+  const saved = localStorage.getItem('voiceId');
+  if (saved && Object.values(TTS_VOICES).some((v) => v.id === saved)) return saved;
+  return (TTS_VOICES[personaId] || TTS_VOICES.default).id;
+}
+
+function fillVoices() {
+  const sel = $('voiceSel');
+  sel.innerHTML = '';
+  for (const [pid, v] of Object.entries(TTS_VOICES)) {
+    const o = document.createElement('option');
+    o.value = v.id;
+    o.textContent = v.label;
+    sel.appendChild(o);
+  }
+  // запасной вариант — системный голос браузера
+  const br = document.createElement('option');
+  br.value = '__browser__';
+  br.textContent = '🖥 Браузерный (быстрый)';
+  sel.appendChild(br);
+  sel.value = ttsReady ? curVoiceId() : '__browser__';
+}
+
+async function checkTts() {
+  const el = $('ttsState');
+  const was = ttsReady;
+  try {
+    const r = await fetch('/api/tts/health', { cache: 'no-store' });
+    const j = await r.json();
+    if (j.ok) {
+      ttsReady = true;
+      ttsEngine = 'local';
+      el.textContent = '● нейро-TTS';
+      el.className = 'tts-state ok';
+      const eng = j.engine === 'omnivoice' ? 'OmniVoice' : (j.model || 'TTS');
+      el.title = `${eng} на ${j.gpu || j.device}`;
+    } else throw new Error(j.reason || 'нет');
+  } catch (e) {
+    ttsReady = false;
+    ttsEngine = 'browser';
+    el.textContent = '○ браузерный';
+    el.className = 'tts-state';
+    el.title = 'Локальный TTS не запущен — озвучка системным голосом';
+  }
+  // если нейро-TTS только что поднялся и пользователь не выбирал браузерный — включаем его
+  if (ttsReady && !was) {
+    const saved = localStorage.getItem('voiceId');
+    if (!saved || saved !== '__browser__') ttsEngine = 'local';
+    fillVoices();
+    if (saved && saved !== '__browser__') $('voiceSel').value = saved;
+    return;
+  }
+  fillVoices();
+}
+
+// при старте приложения TTS грузится ~20-45 с: пока его нет, иногда проверяем
+let ttsPollTimer = null;
+function pollTtsUntilReady() {
+  if (ttsPollTimer) return;
+  let tries = 0;
+  ttsPollTimer = setInterval(async () => {
+    tries++;
+    if (ttsReady || tries > 30 || document.hidden && tries > 3) {
+      clearInterval(ttsPollTimer);
+      ttsPollTimer = null;
+      return;
+    }
+    await checkTts();
+    if (ttsReady) {
+      await checkAsr();
+      clearInterval(ttsPollTimer);
+      ttsPollTimer = null;
+    }
+  }, 4000);
+}
+
+$('voiceSel').addEventListener('change', () => {
+  const v = $('voiceSel').value;
+  if (v === '__browser__') {
+    localStorage.setItem('voiceId', '');
+    ttsEngine = 'browser';
+  } else {
+    localStorage.setItem('voiceId', v);
+    ttsEngine = ttsReady ? 'local' : 'browser';
+  }
+  testVoice();
+});
+$('rate').value = localStorage.getItem('rate') || '1';
+$('rate').addEventListener('change', () => {
+  localStorage.setItem('rate', $('rate').value);
+  localStorage.setItem('rateBase', $('rate').value);
+});
+$('voice').checked = localStorage.getItem('voiceOn') !== '0';
+$('voice').addEventListener('change', () => {
+  localStorage.setItem('voiceOn', $('voice').checked ? '1' : '0');
+  if (!$('voice').checked) stopSpeech();
+});
+
+function testVoice() {
+  // в режиме диалога микрофон открыт — приостановим, чтобы не записать пробу
+  if (dialogueOn && listening) stopRecorder(true);
+  stopSpeech();
+  const p = curPersona();
+  const sample = p.testPhrase || 'Привет! Я твой репетитор. Давай разберём задание вместе.';
+  speakText(sample);
+}
+$('testVoice').onclick = testVoice;
+$('stopVoice').onclick = () => {
+  if (dialogueOn) setDialogue(false);   // иначе тут же снова начнёт слушать
+  stopSpeech();
+};
+
+// ---------- озвучка ответа ----------
+// Раньше речь шла «по мере генерации»: TTS успевал проговорить всё, что уже пришло,
+// очередь пустела — и посреди ответа наступала пауза, после которой речь продолжалась.
+// Теперь ждём полный текст и проигрываем его одним потоком: Web Audio планирует куски
+// строго встык, поэтому пауз внутри ответа нет.
+let speechToken = 0;       // отменяет устаревшие запросы
+let speaking = false;
+let currentSources = [];
+let speechCtx = null;
+const bufferCache = new Map(); // текст -> AudioBuffer
+
+function audioCtx() {
+  if (!speechCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    speechCtx = new AC();
+  }
+  if (speechCtx.state === 'suspended') speechCtx.resume().catch(() => {});
+  return speechCtx;
+}
+
+function cleanSpeechText(s) {
+  let t = String(s);
+  // незакрытый блок режем целиком, закрытые (код/чертежи) не произносим
+  if ((t.match(/```/g) || []).length % 2) t = t.slice(0, t.lastIndexOf('```'));
+  return t.replace(/```[\s\S]*?```/g, ' ');
+}
+
+// длинное предложение -> куски по ~260 символов на границе слова
+function splitForTts(s, limit = 260) {
+  if (s.length <= limit) return [s];
+  const out = [];
+  let rest = s;
+  while (rest.length > limit) {
+    let cut = rest.lastIndexOf(' ', limit);
+    if (cut < 80) cut = limit;
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+async function synthBuffer(text, token) {
+  const voice = curVoiceId();
+  const speed = Number($('rate').value) || 1;
+  // ключ кэша — голос + скорость + текст: иначе после смены голоса играл старый
+  const key = `${voice}|${speed}|${text}`;
+  const cached = bufferCache.get(key);
+  if (cached) return cached;
+  const r = await fetch('/api/tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, voice, speed }),
+  });
+  if (!r.ok) throw new Error('TTS ' + r.status);
+  const ab = await r.arrayBuffer();
+  if (token !== speechToken) throw new Error('речь отменена');
+  const buf = await audioCtx().decodeAudioData(ab);
+  bufferCache.set(key, buf);
+  if (bufferCache.size > 40) bufferCache.delete(bufferCache.keys().next().value);
+  return buf;
+}
+
+function browserSpeak(text, token) {
+  return new Promise((resolve) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ru-RU';
+    u.rate = Number($('rate').value) || 1;
+    const all = speechSynthesis.getVoices().filter((v) => /ru/i.test(v.lang));
+    const pick = all.find((v) => /Google/i.test(v.name)) || all[0];
+    if (pick) u.voice = pick;
+    u.onend = u.onerror = () => resolve();
+    speechSynthesis.speak(u);
+  });
+}
+
+// синтез в 2 потока + воспроизведение встык, начиная с первого готового куска
+async function speakPiecesLocal(pieces, token) {
+  const jobs = pieces.map((p, i) =>
+    i < 2 ? synthBuffer(p, token) : jobs[i - 2].catch(() => {}).then(() => synthBuffer(p, token))
+  );
+
+  const ctx = audioCtx();
+  let startAt = 0;
+  let last = null;
+  for (let i = 0; i < pieces.length; i++) {
+    let buf = null;
+    try { buf = await jobs[i]; } catch { buf = null; }
+    if (token !== speechToken) return;
+    if (!buf) continue;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    const now = ctx.currentTime;
+    const at = startAt > now + 0.04 ? startAt : now + 0.04; // встык, без зазора
+    src.start(at);
+    startAt = at + buf.duration;
+    currentSources.push(src);
+    last = src;
+  }
+  if (!last) return;
+  await new Promise((resolve) => {
+    const ms = Math.max(400, (startAt - ctx.currentTime) * 1000 + 250);
+    const t = setTimeout(resolve, ms);
+    last.onended = () => { clearTimeout(t); resolve(); };
+  });
+}
+
+// озвучить готовый текст целиком
+async function speakText(fullText) {
+  const text = latexToSpeech(cleanSpeechText(fullText)).replace(/\s+/g, ' ').trim();
+  if (!text || text.length < 2) return;
+  stopSpeech();
+  const token = speechToken;
+  ttsBusy = true;
+  speaking = true;
+  const pieces = splitForTts(text, 260);
+  try {
+    if (ttsEngine === 'local' && ttsReady) {
+      await speakPiecesLocal(pieces, token);
+    } else {
+      for (const p of pieces) {
+        if (token !== speechToken) break;
+        await browserSpeak(p, token);
+      }
+    }
+  } catch {
+    // локальный TTS сломался — добиваем браузерным, чтобы не молчать
+    if (token === speechToken) { try { await browserSpeak(text, token); } catch {} }
+  } finally {
+    if (token === speechToken) { speaking = false; ttsBusy = false; onSpeechIdle(); }
+  }
+}
+
+function stopSpeech() {
+  speechToken++;
+  speaking = false;
+  ttsBusy = false;
+  for (const s of currentSources) { try { s.stop(); } catch {} }
+  currentSources = [];
+  try { speechSynthesis.cancel(); } catch {}
+}
+
+function latexToSpeech(s) {
+  return String(s)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/```[\s\S]*$/g, ' ')
+    .replace(/\$\$?([\s\S]*?)\$\$?/g, ' $1 ')
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1 делить на $2')
+    .replace(/\\sqrt\{([^{}]+)\}/g, 'корень из $1')
+    .replace(/\\log_\{?(\d+)\}?/g, 'логарифм по основанию $1')
+    .replace(/\\log/g, 'логарифм')
+    .replace(/\\ln/g, 'натуральный логарифм')
+    .replace(/\\sin|\\cos|\\tg|\\tan/g, 'функция')
+    .replace(/\\cdot|\\times/g, ' умножить на ')
+    .replace(/\\leq?|\\leqslant/g, ' меньше или равно ')
+    .replace(/\\geq?|\\geqslant/g, ' больше или равно ')
+    .replace(/\\neq/g, ' не равно ')
+    .replace(/\\in/g, ' принадлежит ')
+    .replace(/\\mathbb\{N\}/g, ' натуральных чисел ')
+    .replace(/\\[a-zA-Z]+/g, ' ')
+    .replace(/[\^_{}]/g, ' ')
+    .replace(/[*_`#>|\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// ---------- ввод ----------
+function autoGrow() {
+  const t = $('input');
+  t.style.height = 'auto';
+  t.style.height = Math.min(160, t.scrollHeight) + 'px';
+}
+$('input').addEventListener('input', autoGrow);
+$('send').onclick = send;
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && e.ctrlKey) { e.preventDefault(); $('mic').click(); }
+  if (e.key === 'Escape') { closeProgress(); stopSpeech(); }
+});
+
+// ---------- запуск ----------
+async function boot() {
+  renderSubjects();
+  await loadModels();
+  await loadPersonas();
+  await checkTts();
+  if (!ttsReady) pollTtsUntilReady();
+  await checkAsr();
+  if (dialogueOn) $('talk').classList.add('on');
+  setTalkState('');
+  await refreshProgress();
+  applyPersona({ keepVoice: true });
+  checkModels();
+  await loadTasks();
+  refreshSessions();
+  if (sessionId) await loadSession(sessionId);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+boot();
+</script>
+</body>
+</html>

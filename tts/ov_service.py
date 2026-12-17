@@ -1,0 +1,442 @@
+# -*- coding: utf-8 -*-
+"""
+TTS-сервис OmniVoice (k2-fsa/OmniVoice) — быстрый многоязычный TTS с клонированием
+голоса и voice design. Замена Qwen3-TTS-сервиса с тем же HTTP-API.
+
+- POST /tts    {"text": "...", "voice": "narrator|tsundere|sensei|...", "speed": 1.0}
+               -> audio/wav (PCM16 моно 24 кГц)
+- POST /asr    audio/wav (16 кГц моно) -> {"text": "распознанный текст"}
+               (Whisper-large-v3-turbo внутри OmniVoice; включается OV_ASR=1)
+- GET  /health -> {"ok": true, "model": "k2-fsa/OmniVoice", "voices": {...}, ...}
+- POST /reload -> сбросить кэш голосовых промптов
+
+Голоса:
+  * если есть data/tts/voices/<id>/ref.wav + ref.txt — клонирование голоса (стабильный режим);
+  * иначе — voice design по описанию из VOICE_SPECS[id]["instruct"] (без референса).
+
+Запуск: tts\\ov.venv\\Scripts\\python.exe tts\\ov_service.py
+Порт: OV_PORT (по умолчанию 7788), хост: OV_HOST (127.0.0.1).
+"""
+import io
+import json
+import os
+import re
+import threading
+import time
+import traceback
+import wave
+from pathlib import Path
+
+import numpy as np
+import torch
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parent
+DATA = APP / "data" / "tts"
+REFS = DATA / "voices"
+CACHE = DATA / "ov_cache"
+for d in (DATA, REFS, CACHE):
+    d.mkdir(parents=True, exist_ok=True)
+
+PORT = int(os.environ.get("OV_PORT", "7788"))
+HOST = os.environ.get("OV_HOST", "127.0.0.1")
+MODEL_ID = os.environ.get("OV_MODEL", "k2-fsa/OmniVoice")
+LOCAL_MODELS = HERE / "models"
+
+# Распознавание речи (для режима диалога). Своя модель Whisper внутри OmniVoice,
+# чтобы не плодить окружения. Выключить: OV_ASR=0.
+ASR_ENABLED = os.environ.get("OV_ASR", "1").strip().lower() not in ("0", "false", "no", "off", "")
+ASR_MODEL = os.environ.get("OV_ASR_MODEL", "openai/whisper-large-v3-turbo")
+ASR_LANG = os.environ.get("OV_ASR_LANG", "russian")
+
+# Голоса: id -> описание (voice design) / референс.
+# Атрибуты instruct: gender, age, pitch, style; см. docs/voice-design.md.
+VOICE_SPECS = {
+    "narrator": {
+        "label": "Тёплый женский",
+        "instruct": "female, young adult, moderate pitch",
+        "speed": 1.0,
+    },
+    "tsundere": {
+        "label": "Цундере",
+        "instruct": "female, young adult, high pitch",
+        "speed": 1.05,
+    },
+    "sensei": {
+        "label": "Сенсей",
+        "instruct": "male, middle-aged, low pitch",
+        "speed": 0.95,
+    },
+}
+
+
+def log(msg):
+    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def local_dir(repo):
+    d = LOCAL_MODELS / repo.replace("/", "__")
+    return str(d) if (d / ".fetched").exists() else None
+
+
+def to_wav_bytes(samples, sr):
+    x = np.asarray(samples, dtype=np.float32)
+    if x.ndim > 1:
+        x = x.reshape(-1)
+    x = np.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
+    peak = float(np.max(np.abs(x))) if x.size else 0.0
+    if peak > 0.98:
+        x = x * (0.985 / peak)
+    pcm = (x * 32767.0).clip(-32768, 32767).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(int(sr))
+        w.writeframes(pcm.tobytes())
+    return buf.getvalue()
+
+
+def apply_rate(samples, rate):
+    """Линейная передискретизация (без изменения тона)."""
+    if not rate or abs(float(rate) - 1.0) < 0.01:
+        return samples
+    x = np.asarray(samples, dtype=np.float32).reshape(-1)
+    n_out = max(1, int(round(len(x) / float(rate))))
+    idx = np.linspace(0, len(x) - 1, n_out)
+    return np.interp(idx, np.arange(len(x)), x).astype(np.float32)
+
+
+# --- проставление ударений (чтобы OmniVoice не «плавал» на сложных словах) ---
+_ACCENT_RE = re.compile(r"([а-яёА-ЯЁ])\u0301")
+
+
+def strip_accents(text):
+    return _ACCENT_RE.sub(r"\1", text or "")
+
+
+def resample_linear(x, sr_in, sr_out):
+    """Простая линейная передискретизация (для 16 кГц входа Whisper)."""
+    x = np.asarray(x, dtype=np.float32).reshape(-1)
+    if int(sr_in) == int(sr_out) or x.size == 0:
+        return x
+    n_out = max(1, int(round(x.size * float(sr_out) / float(sr_in))))
+    idx = np.linspace(0, x.size - 1, n_out)
+    return np.interp(idx, np.arange(x.size), x).astype(np.float32)
+
+
+def wav_to_float(wav_bytes):
+    """WAV-байты (любой канал/битность) -> mono float32 16 кГц."""
+    with wave.open(io.BytesIO(wav_bytes), "rb") as w:
+        sr = w.getframerate()
+        ch = w.getnchannels()
+        sw = w.getsampwidth()
+        raw = w.readframes(w.getnframes())
+    if sw == 2:
+        x = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+    elif sw == 4:
+        x = np.frombuffer(raw, dtype="<i4").astype(np.float32) / 2147483648.0
+    elif sw == 1:
+        x = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+    else:
+        raise ValueError(f"не понимаю WAV: {sw * 8} бит на отсчёт")
+    if ch > 1:
+        x = x[: (x.size // ch) * ch].reshape(-1, ch).mean(axis=1)
+    return resample_linear(x, sr, 16000)
+
+
+class Engine:
+    def __init__(self):
+        self.model = None
+        self.device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        self.prompts = {}  # voice -> VoiceClonePrompt | None (None = voice design)
+        self.lock = threading.Lock()  # GPU-генерация строго по одной за раз
+        self.sr = 24000
+        self.max_len = 1024
+        self.asr_ready = False
+        self.asr_error = None
+
+    def load(self):
+        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+        os.environ.setdefault("TQDM_DISABLE", "1")
+        try:
+            import transformers.utils.logging as hf_logging
+
+            hf_logging.disable_progress_bar()
+            hf_logging.set_verbosity_error()
+        except Exception:
+            pass
+        from omnivoice import OmniVoice
+
+        t0 = time.time()
+        src = local_dir(MODEL_ID) or MODEL_ID
+        log(f"гружу {src} на {self.device}…")
+        dtype = torch.float16 if self.device.startswith("cuda") else torch.float32
+        self.model = OmniVoice.from_pretrained(
+            src,
+            device_map=self.device,
+            dtype=dtype,
+            load_asr=False,
+            use_kernels=False,
+        )
+        self.sr = int(self.model.sampling_rate or 24000)
+        self.device = str(self.model.device)
+        log(f"модель загружена за {time.time() - t0:.1f} с (sr {self.sr})")
+        if self.device.startswith("cuda"):
+            try:
+                tw = time.time()
+                self.model.generate(
+                    text="Привет.", language="Russian",
+                    instruct="female, young adult, moderate pitch",
+                    num_step=8,
+                )
+                log(f"прогрев CUDA за {time.time() - tw:.1f} с")
+            except Exception as e:
+                log(f"WARN: прогрев не удался ({type(e).__name__}: {e})")
+        self.load_asr()
+
+    def load_asr(self):
+        if not ASR_ENABLED:
+            self.asr_error = "распознавание выключено (OV_ASR=0)"
+            log("ASR выключен (OV_ASR=0)")
+            return
+        try:
+            t0 = time.time()
+            src = local_dir(ASR_MODEL) or ASR_MODEL
+            log(f"гружу ASR {src}…")
+            self.model.load_asr_model(src, device=self.device)
+            self.asr_ready = True
+            self.asr_error = None
+            log(f"ASR готов за {time.time() - t0:.1f} с ({ASR_MODEL})")
+            # первый вызов Whisper всегда медленный (ленивая инициализация ядер) —
+            # прогреваем на тихой синтетике, чтобы первая реплика не ждала ~8 с
+            try:
+                tw = time.time()
+                quiet = (np.random.randn(16000 * 2).astype(np.float32) * 0.0008)
+                pipe = self.model._asr_pipe
+                pipe(
+                    {"array": quiet, "sampling_rate": 16000},
+                    generate_kwargs={"language": ASR_LANG, "task": "transcribe"},
+                )
+                log(f"прогрев ASR за {time.time() - tw:.1f} с")
+            except Exception as e:
+                log(f"WARN: прогрев ASR не удался ({type(e).__name__}: {e})")
+        except Exception as e:
+            self.asr_ready = False
+            self.asr_error = f"{type(e).__name__}: {e}"
+            log(f"WARN: ASR не загрузился ({self.asr_error}); диалог будет без распознавания")
+
+    def transcribe(self, wav_bytes):
+        """WAV-байты -> текст. GPU занят по одному (тот же lock, что и синтез)."""
+        if not self.asr_ready:
+            raise RuntimeError(self.asr_error or "ASR не загружен")
+        x = wav_to_float(wav_bytes)
+        if x.size < 1600:  # меньше 0.1 с — нечего распознавать
+            return ""
+        peak = float(np.max(np.abs(x))) if x.size else 0.0
+        if peak < 1e-4:
+            return ""
+        with self.lock:
+            t0 = time.time()
+            pipe = self.model._asr_pipe
+            out = pipe(
+                {"array": x, "sampling_rate": 16000},
+                generate_kwargs={"language": ASR_LANG, "task": "transcribe"},
+            )
+            text = (out.get("text") or "").strip() if isinstance(out, dict) else str(out).strip()
+            dur = x.size / 16000.0
+            log(
+                f"ASR {dur:.2f} с звука -> {len(text)} симв. за {time.time() - t0:.2f} с "
+                f"(RTF {(time.time() - t0) / max(dur, 0.01):.2f})"
+            )
+            return text
+
+    def get_prompt(self, voice):
+        """VoiceClonePrompt из ref.wav/ref.txt, если они есть; иначе None (voice design)."""
+        if voice in self.prompts:
+            return self.prompts[voice]
+        vdir = REFS / voice
+        wav = vdir / "ref.wav"
+        txt = vdir / "ref.txt"
+        prompt = None
+        if wav.exists() and txt.exists():
+            try:
+                t0 = time.time()
+                prompt = self.model.create_voice_clone_prompt(
+                    ref_audio=str(wav),
+                    ref_text=strip_accents(txt.read_text(encoding="utf-8").strip()),
+                )
+                log(f"голос '{voice}': клон по {wav.name} ({time.time() - t0:.2f} с)")
+            except Exception as e:
+                log(f"WARN: не удалось подготовить клон '{voice}' ({type(e).__name__}: {e}); voice design")
+                prompt = None
+        self.prompts[voice] = prompt
+        return prompt
+
+    def synthesize(self, text, voice="narrator", rate=1.0, instruct=None, num_step=None):
+        with self.lock:
+            return self._synthesize(text, voice, rate, instruct, num_step)
+
+    def _synthesize(self, text, voice="narrator", rate=1.0, instruct=None, num_step=None):
+        spec = VOICE_SPECS.get(voice, VOICE_SPECS["narrator"])
+        text = strip_accents(text).strip()
+        prompt = self.get_prompt(voice)
+        kwargs = {}
+        if num_step:
+            kwargs["num_step"] = int(num_step)
+        if prompt is not None:
+            kwargs["voice_clone_prompt"] = prompt
+        else:
+            kwargs["instruct"] = instruct if instruct is not None else spec.get("instruct")
+        kwargs["language"] = "Russian"
+        kwargs["speed"] = float(rate or 1.0)
+
+        t0 = time.time()
+        audio = self.model.generate(text=text, **kwargs)
+        wav = np.asarray(audio[0], dtype=np.float32).reshape(-1)
+        dur = len(wav) / self.sr
+        log(
+            f"синтез {len(text)} симв. -> {dur:.2f} с за {time.time() - t0:.2f} с "
+            f"(RTF {(time.time() - t0) / max(dur, 0.01):.2f}, голос {voice}, "
+            f"{'клон' if prompt is not None else 'design'})"
+        )
+        return wav, self.sr
+
+
+ENGINE = Engine()
+
+
+def read_json(handler):
+    n = int(handler.headers.get("Content-Length") or 0)
+    raw = handler.rfile.read(n) if n else b"{}"
+    return json.loads(raw.decode("utf-8"))
+
+
+def read_raw(handler, limit=48 * 1024 * 1024):
+    n = int(handler.headers.get("Content-Length") or 0)
+    if n > limit:
+        raise ValueError("слишком длинное аудио")
+    return handler.rfile.read(n) if n else b""
+
+
+def asr_info():
+    return {
+        "ok": bool(ENGINE.asr_ready),
+        "engine": "whisper" if ENGINE.asr_ready else None,
+        "model": ASR_MODEL if ASR_ENABLED else None,
+        "language": ASR_LANG,
+        "device": ENGINE.device,
+        "reason": ENGINE.asr_error,
+    }
+
+
+def main():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    ENGINE.load()
+    log(f"OmniVoice-сервис слушает http://{HOST}:{PORT}")
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def handle(self):
+            try:
+                super().handle()
+            except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+                pass
+
+        def _send(self, code, body, ctype):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except ConnectionError:
+                pass
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self):
+            if self.path.startswith("/asr/health"):
+                body = json.dumps(asr_info(), ensure_ascii=False).encode("utf-8")
+                return self._send(200, body, "application/json; charset=utf-8")
+            if self.path.startswith("/health"):
+                body = json.dumps(
+                    {
+                        "ok": True,
+                        "engine": "omnivoice",
+                        "model": MODEL_ID,
+                        "device": ENGINE.device,
+                        "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+                        "voices": {k: v["label"] for k, v in VOICE_SPECS.items()},
+                        "sr": ENGINE.sr,
+                        "asr": asr_info(),
+                    },
+                    ensure_ascii=False,
+                ).encode("utf-8")
+                return self._send(200, body, "application/json; charset=utf-8")
+            return self._send(404, b'{"error":"not found"}', "application/json")
+
+        def do_POST(self):
+            try:
+                if self.path.startswith("/reload"):
+                    ENGINE.prompts.clear()
+                    return self._send(200, b'{"ok":true}', "application/json")
+                if self.path.startswith("/tts"):
+                    p = read_json(self)
+                    text = (p.get("text") or "").strip()
+                    if not text:
+                        return self._send(400, b'{"error":"no text"}', "application/json")
+                    voice = p.get("voice") or "narrator"
+                    rate = float(p.get("speed") or 1.0)
+                    if voice not in VOICE_SPECS:
+                        voice = "narrator"
+                    wav, sr = ENGINE.synthesize(
+                        text[:2000],
+                        voice=voice,
+                        rate=rate,
+                        instruct=p.get("instruct"),
+                        num_step=p.get("num_step"),
+                    )
+                    wav = apply_rate(wav, rate)
+                    return self._send(200, to_wav_bytes(wav, sr), "audio/wav")
+                if self.path.startswith("/asr"):
+                    if not ENGINE.asr_ready:
+                        body = json.dumps(
+                            {"error": ENGINE.asr_error or "ASR не загружен"}, ensure_ascii=False
+                        ).encode("utf-8")
+                        return self._send(503, body, "application/json; charset=utf-8")
+                    try:
+                        audio = read_raw(self)
+                        text = ENGINE.transcribe(audio)
+                    except ValueError as e:
+                        body = json.dumps({"error": str(e)}, ensure_ascii=False).encode("utf-8")
+                        return self._send(413, body, "application/json; charset=utf-8")
+                    body = json.dumps({"text": text}, ensure_ascii=False).encode("utf-8")
+                    return self._send(200, body, "application/json; charset=utf-8")
+                return self._send(404, b'{"error":"not found"}', "application/json")
+            except Exception as e:
+                tb = traceback.format_exc()
+                log("ERROR " + tb[-1500:])
+                body = json.dumps(
+                    {"error": f"{type(e).__name__}: {e}"}, ensure_ascii=False
+                ).encode("utf-8")
+                return self._send(500, body, "application/json; charset=utf-8")
+
+    srv = ThreadingHTTPServer((HOST, PORT), H)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
