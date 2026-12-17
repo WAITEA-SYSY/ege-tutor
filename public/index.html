@@ -1564,6 +1564,18 @@ function fillVoices() {
   sel.value = ttsReady ? curVoiceId() : '__browser__';
 }
 
+// список голосов из /api/tts/health: перерисовываем выпадашку, только если он изменился
+// (иначе открытый нативный список «схлопывался» бы при каждом опросе)
+function syncVoices(list) {
+  const sig = JSON.stringify(list);
+  if (sig === renderedVoices) return;
+  const prev = $('voiceSel').value;
+  serverVoices = list;
+  fillVoices();
+  if (prev === '__browser__') $('voiceSel').value = prev;
+  renderedVoices = sig;
+}
+
 async function checkTts() {
   const el = $('ttsState');
   const was = ttsReady;
@@ -1573,12 +1585,24 @@ async function checkTts() {
     if (j.ok) {
       ttsReady = true;
       ttsEngine = 'local';
-      serverVoices = Object.entries(j.voices || {});
       el.textContent = '● нейро-TTS';
       el.className = 'tts-state ok';
       const eng = j.engine === 'omnivoice' ? 'OmniVoice' : (j.model || 'TTS');
       el.title = `${eng} на ${j.gpu || j.device}`;
-    } else throw new Error(j.reason || 'нет');
+      // если нейро-TTS только что поднялся и пользователь не выбирал браузерный — включаем его
+      if (!was) {
+        const saved = localStorage.getItem('voiceId');
+        if (!saved || saved !== '__browser__') ttsEngine = 'local';
+        serverVoices = Object.entries(j.voices || {});
+        renderedVoices = '';
+        syncVoices(serverVoices);
+        if (saved && saved !== '__browser__') $('voiceSel').value = saved;
+        return;
+      }
+      syncVoices(Object.entries(j.voices || {}));
+      return;
+    }
+    throw new Error(j.reason || 'нет');
   } catch (e) {
     ttsReady = false;
     ttsEngine = 'browser';
@@ -1586,25 +1610,22 @@ async function checkTts() {
     el.className = 'tts-state';
     el.title = 'Локальный TTS не запущен — озвучка системным голосом';
   }
-  // если нейро-TTS только что поднялся и пользователь не выбирал браузерный — включаем его
-  if (ttsReady && !was) {
-    const saved = localStorage.getItem('voiceId');
-    if (!saved || saved !== '__browser__') ttsEngine = 'local';
+  if (!was) {
+    renderedVoices = '';
     fillVoices();
-    if (saved && saved !== '__browser__') $('voiceSel').value = saved;
-    return;
+    renderedVoices = JSON.stringify(serverVoices) + '|off';
   }
-  fillVoices();
 }
 
-// при старте приложения TTS грузится ~20-45 с: пока его нет, иногда проверяем
+// при старте приложения TTS грузится ~20–60 с: пока его нет, опрашиваем (и в свёрнутом окне тоже)
 let ttsPollTimer = null;
+let renderedVoices = '';
 function pollTtsUntilReady() {
   if (ttsPollTimer) return;
   let tries = 0;
   ttsPollTimer = setInterval(async () => {
     tries++;
-    if (ttsReady || tries > 30 || document.hidden && tries > 3) {
+    if (ttsReady || tries > 90) {
       clearInterval(ttsPollTimer);
       ttsPollTimer = null;
       return;
@@ -1617,6 +1638,19 @@ function pollTtsUntilReady() {
     }
   }, 4000);
 }
+// показали окно — проверяем сразу (не ждём таймер)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkTts().catch(() => {});
+});
+// раз в 20 с подхватываем новые голоса, пока приложение открыто и видно
+setInterval(async () => {
+  if (document.hidden || !ttsReady) return;
+  try {
+    const r = await fetch('/api/tts/health', { cache: 'no-store' });
+    const j = await r.json();
+    if (j.ok) syncVoices(Object.entries(j.voices || {}));
+  } catch {}
+}, 20000);
 
 $('voiceSel').addEventListener('change', () => {
   const v = $('voiceSel').value;
