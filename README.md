@@ -166,6 +166,9 @@ $env:HOST="0.0.0.0"; node server.mjs
      Скрипт сам сведёт в моно, приведёт к 24 кГц, обрежет тишину и выровняет громкость,
      положит `ref.wav`, `ref.txt` и `label.txt` в `data/tts/voices/myvoice/`.
      Нужен фрагмент из длинной записи — добавь `--start 12 --dur 8`.
+     Понимает WAV, FLAC, OGG, а также m4a/mp3/aac — они конвертируются через ffmpeg
+     из `imageio-ffmpeg` (ставится `setup_omni.bat`).
+     В `--text-file` строки, начинающиеся с `#`, считаются комментариями и в `ref.txt` не попадают.
   2. **Синтетический голос по описанию.** `tts\make_voices.py` умеет генерировать
      образцы через Qwen3-TTS-VoiceDesign (нужны модель `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign`
      в `tts/models` и окружение `tts\.venv`): допиши свою пару в `TEXTS`/`INSTRUCT` и

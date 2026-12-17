@@ -82,7 +82,9 @@ def main():
         if not tf.exists():
             print(f"нет файла с текстом: {tf}")
             return 1
-        args.text = tf.read_text(encoding="utf-8-sig").strip()
+        raw = tf.read_text(encoding="utf-8-sig")
+        # строки-комментарии (# …) в файле допустимы — они не часть произнесённого текста
+        args.text = "\n".join(l for l in raw.splitlines() if not l.lstrip().startswith("#"))
 
     vid = args.id.strip().lower()
     if not VOICE_ID_RE.match(vid):
@@ -92,6 +94,27 @@ def main():
     if not src.exists():
         print(f"нет файла: {src}")
         return 1
+
+    # m4a/mp3/aac/opus: конвертируем через ffmpeg из imageio-ffmpeg (если установлен)
+    if src.suffix.lower() not in (".wav", ".flac", ".ogg"):
+        try:
+            import imageio_ffmpeg
+            import subprocess
+            import tempfile
+
+            ff = imageio_ffmpeg.get_ffmpeg_exe()
+            tmp = Path(tempfile.gettempdir()) / f"voice_{vid}.wav"
+            subprocess.run(
+                [ff, "-y", "-loglevel", "error", "-i", str(src), "-ac", "1", "-ar", str(TARGET_SR), "-c:a", "pcm_s16le", str(tmp)],
+                check=True,
+            )
+            print(f"сконвертировал {src.name} -> wav через ffmpeg")
+            src = tmp
+        except Exception as e:
+            print(f"не смог прочитать {src.suffix}: {e}")
+            print("пересохрани запись в WAV или поставь: uv pip install imageio-ffmpeg")
+            return 1
+
     text = " ".join(args.text.split())
     if len(text) < 10:
         print("текст слишком короткий — укажи полную фразу, которая звучит в записи")

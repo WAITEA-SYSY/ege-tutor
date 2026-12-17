@@ -166,6 +166,9 @@ exact transcript.
    (or pass the text inline: `--text "Exact text of the recording"`).
    The script converts to mono 24 kHz, trims silence, normalises loudness and writes the
    reference files. For a fragment of a longer recording use `--start 12 --dur 8`.
+   WAV, FLAC and OGG are read directly; m4a/mp3/aac are converted with ffmpeg from
+   `imageio-ffmpeg` (installed by `setup_omni.bat`). Lines starting with `#` in
+   `--text-file` are treated as comments and are not written to `ref.txt`.
 
 2. **Synthetic voice from a description.** `tts/make_voices.py` generates samples with
    Qwen3-TTS-VoiceDesign (needs `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` in `tts/models`
