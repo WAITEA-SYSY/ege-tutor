@@ -259,6 +259,11 @@ class Engine:
             self.asr_ready = False
             self.asr_error = f"{type(e).__name__}: {e}"
             log(f"WARN: ASR не загрузился ({self.asr_error}); диалог будет без распознавания")
+        if torch.cuda.is_available():
+            try:
+                torch.cuda.empty_cache()
+            except Exception:
+                pass
 
     def transcribe(self, wav_bytes):
         """WAV-байты -> текст. GPU занят по одному (тот же lock, что и синтез)."""
@@ -427,6 +432,11 @@ def main():
                 if self.path.startswith("/reload"):
                     ENGINE.prompts.clear()
                     added = scan_voice_dirs()
+                    try:
+                        if torch.cuda.is_available():
+                            torch.cuda.empty_cache()   # отдать драйверу кэш после экспериментов с длинными референсами
+                    except Exception:
+                        pass
                     if added:
                         log(f"перечитаны голоса, новые: {', '.join(added)}")
                     return self._send(200, b'{"ok":true}', "application/json")

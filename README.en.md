@@ -181,6 +181,12 @@ exact transcript.
 OmniVoice also works without any reference files: it falls back to voice design using
 `VOICE_SPECS[id]["instruct"]` (e.g. `female, young adult, high pitch`).
 
+Keep each reference **5–10 seconds**: shorter than 2 s is unstable, longer than 20 s
+slows generation dramatically (RTF 10+ instead of ~0.4). OmniVoice takes one reference
+per call (there is no multi-clip array in the API), so **don't concatenate several
+takes into one `ref.wav`** — keep them as separate voices (`myvoice`, `myvoice2`, …)
+and switch between them.
+
 ## How it works
 
 | Part | Where | Port |
