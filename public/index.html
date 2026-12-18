@@ -362,13 +362,9 @@ function applyPersona({ keepVoice = false } = {}) {
   }
   if (!keepVoice) {
     // смена персоны переключает и голос: у каждой персоны свой
-    const v = TTS_VOICES[p.id];
-    if (v) {
-      const want = (p.id === 'tsundere' && voiceList().some((x) => x.id === 'myvoice') && localStorage.getItem('voiceId') !== 'myvoice')
-        ? 'myvoice' : v.id;
-      localStorage.setItem('voiceId', want);
-      $('voiceSel').value = ttsReady ? want : '__browser__';
-    }
+    const want = personaVoiceFor(p.id);
+    localStorage.setItem('voiceId', want);
+    $('voiceSel').value = ttsReady ? want : '__browser__';
   }
   renderSubjects();
 }
@@ -1660,16 +1656,31 @@ function voiceList() {
   return out;
 }
 
-// голос, который персона хочет по умолчанию: их голос-запись «с характером» для цундере,
-// если он есть на сервере, иначе штатный голос персоны
-const PERSONA_VOICE = { default: 'narrator', tsundere: 'myvoice', sensei: 'sensei' };
-function personaVoiceId() {
+// голос, который персона хочет по умолчанию: для цундере — синтетический «аниме» (anime),
+// если он есть на сервере, иначе личный myvoice, иначе штатный голос персоны
+const PERSONA_VOICE = { default: ['narrator'], tsundere: ['anime', 'myvoice'], sensei: ['sensei'] };
+function personaVoiceFor(pid) {
   const ids = voiceList().map((v) => v.id);
-  const want = PERSONA_VOICE[personaId];
-  if (want && ids.includes(want)) return want;
-  const builtin = (TTS_VOICES[personaId] || TTS_VOICES.default).id;
+  for (const want of [].concat(PERSONA_VOICE[pid] || [])) {
+    if (ids.includes(want)) return want;
+  }
+  const builtin = (TTS_VOICES[pid] || TTS_VOICES.default).id;
   if (ids.includes(builtin)) return builtin;
   return ids.includes('narrator') ? 'narrator' : (ids[0] || 'narrator');
+}
+function personaVoiceId() {
+  return personaVoiceFor(personaId);
+}
+
+// один раз переводим голос цундере с личного myvoice на синтетический anime
+function migrateVoiceDefault() {
+  if (localStorage.getItem('voiceMigratedAnime') === '1') return;
+  if (!voiceList().some((v) => v.id === 'anime')) return;
+  if (personaId === 'tsundere' && localStorage.getItem('voiceId') === 'myvoice') {
+    localStorage.setItem('voiceId', 'anime');
+    $('voiceSel').value = 'anime';
+  }
+  localStorage.setItem('voiceMigratedAnime', '1');
 }
 
 function curVoiceId() {
@@ -1705,6 +1716,7 @@ function syncVoices(list) {
   serverVoices = list;
   fillVoices();
   if (prev === '__browser__') $('voiceSel').value = prev;
+  migrateVoiceDefault();
   renderedVoices = sig;
 }
 
@@ -1728,7 +1740,7 @@ async function checkTts() {
         serverVoices = Object.entries(j.voices || {});
         renderedVoices = '';
         syncVoices(serverVoices);
-        if (saved && saved !== '__browser__') $('voiceSel').value = saved;
+        if (saved === '__browser__') $('voiceSel').value = '__browser__';
         return;
       }
       syncVoices(Object.entries(j.voices || {}));

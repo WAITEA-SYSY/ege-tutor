@@ -312,17 +312,20 @@ class Engine:
         self.prompts[voice] = prompt
         return prompt
 
-    def synthesize(self, text, voice="narrator", rate=1.0, instruct=None, num_step=None):
+    def synthesize(self, text, voice="narrator", rate=1.0, instruct=None, num_step=None, guidance=None):
         with self.lock:
-            return self._synthesize(text, voice, rate, instruct, num_step)
+            return self._synthesize(text, voice, rate, instruct, num_step, guidance)
 
-    def _synthesize(self, text, voice="narrator", rate=1.0, instruct=None, num_step=None):
+    def _synthesize(self, text, voice="narrator", rate=1.0, instruct=None, num_step=None, guidance=None):
         spec = VOICE_SPECS.get(voice, VOICE_SPECS["narrator"])
         text = strip_accents(text).strip()
         prompt = self.get_prompt(voice)
         kwargs = {}
-        if num_step:
-            kwargs["num_step"] = int(num_step)
+        # больше шагов диффузии — чуть плавнее и чище речь (32 по умолчанию у модели;
+        # 64 стоит ~2x времени, но RTF остаётся ~0.3). Переопределяется OV_STEPS или запросом.
+        kwargs["num_step"] = int(num_step or os.environ.get("OV_STEPS", "64"))
+        if guidance:
+            kwargs["guidance_scale"] = float(guidance)
         if prompt is not None:
             kwargs["voice_clone_prompt"] = prompt
         else:
@@ -455,6 +458,7 @@ def main():
                         rate=rate,
                         instruct=p.get("instruct"),
                         num_step=p.get("num_step"),
+                        guidance=p.get("guidance"),
                     )
                     wav = apply_rate(wav, rate)
                     return self._send(200, to_wav_bytes(wav, sr), "audio/wav")
