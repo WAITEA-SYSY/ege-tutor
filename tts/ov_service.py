@@ -149,6 +149,67 @@ def strip_accents(text):
     return _ACCENT_RE.sub(r"\1", text or "")
 
 
+# --- лёгкая простановка русских ударений (опционально: OV_STRESS=1) ---
+# Словарь: слово -> индекс ударной гласной среди гласных слова.
+# Только слова, про которые уверены на 100%: неверное ударение хуже отсутствия.
+_RU_STRESS = {
+    "звонит": 1,   # звони́т (гласные: о, и)
+    "звонить": 1,  # звони́ть
+    "молоко": 2,   # молоко́ (о, о, о)
+    "коробка": 1,  # коро́бка (о, о, а)
+    "лимонад": 3,  # лимона́д (и, о, а)
+    "красивый": 0, # кра́сивый (а, и, ы)
+    "работа": 0,   # ра́бота (а, о, а)
+    "начать": 1,   # нача́ть (а, а)
+    "например": 1, # нари́мер (а, и, е)
+    "интеграл": 2, # интегра́л (и, е, а)
+    "логарифм": 0, # ло́гарифм (о, а, и)
+    "корень": 0,   # ко́рень (о, е)
+    "уравнение": 3,# уравне́ние (а, е, е, и, е)
+    "функция": 1,  # функци́я (у, и, я)
+    "диаметр": 1,  # диаме́тр (и, а, е)
+    "радиус": 0,   # ра́диус (а, и, у)
+    "степень": 1,  # степе́нь (е, е, ь)
+    "модуль": 0,   # мо́дуль (о, у)
+    "вектор": 0,   # ве́ктор (е, о)
+    "матрица": 0,  # ма́трица (а, и, а)
+}
+_RU_VOWELS = set("аеёиоуыэюяАЕЁИОУЫЭЮЯ")
+
+
+def _stress_word(word):
+    """Вернуть слово с U+0301 после ударной гласной, или None если слова нет в словаре."""
+    vi = _RU_STRESS.get(word.lower())
+    if vi is None:
+        return None
+    vowel_pos = [i for i, ch in enumerate(word) if ch in _RU_VOWELS]
+    if not vowel_pos or vi < 0 or vi >= len(vowel_pos):
+        return None
+    pos = vowel_pos[vi]
+    return word[: pos + 1] + "\u0301" + word[pos + 1 :]
+
+
+def apply_stress(text):
+    """Расставить ударения U+0301 для Known-слов, оставив остальное без изменений."""
+    if os.environ.get("OV_STRESS") != "1":
+        return text
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i].isalpha():
+            j = i
+            while j < n and text[j].isalpha():
+                j += 1
+            repl = _stress_word(text[i:j])
+            out.append(repl if repl is not None else text[i:j])
+            i = j
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def resample_linear(x, sr_in, sr_out):
     """Простая линейная передискретизация (для 16 кГц входа Whisper)."""
     x = np.asarray(x, dtype=np.float32).reshape(-1)
@@ -318,7 +379,8 @@ class Engine:
 
     def _synthesize(self, text, voice="narrator", rate=1.0, instruct=None, num_step=None, guidance=None):
         spec = VOICE_SPECS.get(voice, VOICE_SPECS["narrator"])
-        text = strip_accents(text).strip()
+        text = text.strip() if os.environ.get("OV_KEEP_ACCENTS") == "1" else strip_accents(text).strip()
+        text = apply_stress(text)
         prompt = self.get_prompt(voice)
         kwargs = {}
         # больше шагов диффузии — чуть плавнее и чище речь (32 по умолчанию у модели;
