@@ -170,10 +170,21 @@ exact transcript.
    `imageio-ffmpeg` (installed by `setup_omni.bat`). Lines starting with `#` in
    `--text-file` are treated as comments and are not written to `ref.txt`.
 
-2. **Synthetic voice from a description.** `tts/make_voices.py` generates samples with
-   Qwen3-TTS-VoiceDesign (needs `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` in `tts/models`
-   and the `tts\.venv` environment). Add your pair to `TEXTS`/`INSTRUCT` and run
-   `tts\.venv\Scripts\python.exe tts\make_voices.py myvoice`.
+2. **Synthetic voice from a description.** `tts/make_voices.py` generates a sample with
+   Qwen3-TTS-VoiceDesign — no recording of a real person is involved, so the voice is
+   "nobody's" (needs `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` in `tts/models` and the
+   `tts\.venv` environment; if the model is missing, fetch it with
+   `tts\.venv\Scripts\python.exe tts\fetch.py Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign`):
+
+   ```powershell
+   tts\.venv\Scripts\python.exe tts\make_voices.py --id synth --label "Synthetic · with attitude" --instruct "A young female voice speaking Russian, lively and expressive, slightly teasing, warm timbre, emotional." --text "Hm! Don't think I'm doing this for you, I'm just bored. Well? Show me where you're stuck — I'll give you one hint, so listen carefully!"
+   ```
+
+   `--seed 42` makes the result reproducible; `--text` should be 5–10 seconds of speech.
+   With no arguments the script rebuilds the built-in `narrator`/`tsundere`/`sensei`.
+   Mixing several real voices into one is not needed: such a blend is still derivative
+   of other people's recordings, whereas a voice designed from a description is
+   original and synthetic.
 
 3. **Apply without restarting:** `POST http://127.0.0.1:7777/api/tts/reload` — the new
    voice appears in the dropdown as `🗣 <label>` and is picked up on the next TTS start.
@@ -184,8 +195,7 @@ OmniVoice also works without any reference files: it falls back to voice design 
 Keep each reference **5–10 seconds**: shorter than 2 s is unstable, longer than 20 s
 slows generation dramatically (RTF 10+ instead of ~0.4). OmniVoice takes one reference
 per call (there is no multi-clip array in the API), so **don't concatenate several
-takes into one `ref.wav`** — keep them as separate voices (`myvoice`, `myvoice2`, …)
-and switch between them.
+takes into one `ref.wav`** — keep them as separate voices and switch between them.
 
 ## How it works
 
