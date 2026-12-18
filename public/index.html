@@ -1684,6 +1684,11 @@ function curVoiceId() {
   return personaVoiceId();
 }
 
+// браузерный голос выбран осознанно (а не подставлен, пока нейро-TTS грузился)
+function userPickedBrowser() {
+  return localStorage.getItem('voiceId') === '__browser__';
+}
+
 function fillVoices() {
   const sel = $('voiceSel');
   sel.innerHTML = '';
@@ -1698,6 +1703,14 @@ function fillVoices() {
   br.value = '__browser__';
   br.textContent = '🖥 Браузерный (быстрый)';
   sel.appendChild(br);
+  // пока локальный TTS не поднялся, его голосов ещё нет — объясняем, почему
+  if (!ttsReady) {
+    const wait = document.createElement('option');
+    wait.value = '__loading__';
+    wait.textContent = '⏳ нейро-TTS ещё загружается…';
+    wait.disabled = true;
+    sel.appendChild(wait);
+  }
   sel.value = ttsReady ? curVoiceId() : '__browser__';
 }
 
@@ -1709,7 +1722,12 @@ function syncVoices(list) {
   const prev = $('voiceSel').value;
   serverVoices = list;
   fillVoices();
-  if (prev === '__browser__') $('voiceSel').value = prev;
+  // '__browser__' сохраняем, только если его выбрал пользователь; подстановку
+  // на время загрузки нейро-TTS — нет, иначе голос так и останется браузерным
+  if (userPickedBrowser()) $('voiceSel').value = '__browser__';
+  else if (prev && prev !== '__browser__' && prev !== '__loading__' && voiceList().some((v) => v.id === prev)) {
+    $('voiceSel').value = prev;
+  }
   renderedVoices = sig;
 }
 
@@ -1728,12 +1746,10 @@ async function checkTts() {
       el.title = `${eng} на ${j.gpu || j.device}`;
       // если нейро-TTS только что поднялся и пользователь не выбирал браузерный — включаем его
       if (!was) {
-        const saved = localStorage.getItem('voiceId');
-        if (!saved || saved !== '__browser__') ttsEngine = 'local';
+        ttsEngine = userPickedBrowser() ? 'browser' : 'local';
         serverVoices = Object.entries(j.voices || {});
         renderedVoices = '';
         syncVoices(serverVoices);
-        if (saved === '__browser__') $('voiceSel').value = '__browser__';
         return;
       }
       syncVoices(Object.entries(j.voices || {}));
@@ -1779,20 +1795,17 @@ function pollTtsUntilReady() {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) checkTts().catch(() => {});
 });
-// раз в 20 с подхватываем новые голоса, пока приложение открыто и видно
-setInterval(async () => {
-  if (document.hidden || !ttsReady) return;
-  try {
-    const r = await fetch('/api/tts/health', { cache: 'no-store' });
-    const j = await r.json();
-    if (j.ok) syncVoices(Object.entries(j.voices || {}));
-  } catch {}
+// раз в 20 с проверяем TTS: подхватываем новые голоса и возвращаемся на локальный,
+// когда сервис поднялся после перезапуска (и наоборот — если он пропал)
+setInterval(() => {
+  if (document.hidden) return;
+  checkTts().catch(() => {});
 }, 20000);
 
 $('voiceSel').addEventListener('change', () => {
   const v = $('voiceSel').value;
   if (v === '__browser__') {
-    localStorage.setItem('voiceId', '');
+    localStorage.setItem('voiceId', '__browser__');
     ttsEngine = 'browser';
   } else {
     localStorage.setItem('voiceId', v);
