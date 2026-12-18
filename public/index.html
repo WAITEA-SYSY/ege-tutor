@@ -17,6 +17,7 @@
     --txt: #e7eaf0; --muted: #9aa4b6; --acc: #5b8cff; --acc2: #3ddc97; --warn: #ffb454; --err: #ff6b6b;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
     margin: 0; display: flex; flex-direction: column; height: 100dvh;
@@ -102,7 +103,7 @@
     padding: 8px 14px; padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
   .taskbar { max-width: 820px; margin: 0 auto 8px; background: #1c2740; border: 1px solid #2f4370; border-radius: 10px; padding: 7px 10px; font-size: 12px; display: flex; gap: 8px; align-items: flex-start; }
-  .taskbar .txt { flex: 1; min-width: 0; max-height: 72px; overflow-y: auto; white-space: pre-wrap; color: #cfe0ff; }
+  .taskbar .txt { flex: 1; min-width: 0; max-height: 84px; overflow-y: auto; white-space: pre-wrap; color: #cfe0ff; }
   .taskbar .txt b { color: #fff; display: block; margin-bottom: 2px; }
   .taskbar button { padding: 2px 7px; font-size: 12px; }
   .taskbar #assessBtn { white-space: nowrap; }
@@ -138,8 +139,10 @@
   .taskcard .tc-head { font-weight: 600; color: #bcd2ff; margin-bottom: 4px; font-size: 13px; }
   .taskcard .tc-body { color: var(--txt); font-size: 14px; line-height: 1.45; }
   .taskcard .figure { margin: 8px 0 0; }
-  .taskbar .figure { margin: 6px 0 0; display: inline-flex; max-width: 240px; padding: 3px; }
-  .taskbar .figure svg { width: 100%; height: auto; }
+  .taskbar .tfig:empty { display: none; }
+  .taskbar .tfig { flex: 0 0 auto; align-self: center; }
+  .taskbar .tfig .figure { margin: 0; display: flex; width: 156px; height: 82px; padding: 3px; overflow: hidden; }
+  .taskbar .tfig .figure svg { width: 100%; height: 100%; }
 
   /* ---- прогресс ученика ---- */
   .wide-btn { width: 100%; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; text-align: left; }
@@ -221,6 +224,7 @@
     .voicebar input[type=range] { width: 56px; }
     .hint { display: none; }
     .taskbar { margin-bottom: 6px; }
+    .taskbar .tfig .figure { width: 124px; height: 62px; }
   }
 </style>
 </head>
@@ -258,6 +262,7 @@
 <footer>
   <div class="taskbar" id="taskBar" hidden>
     <div class="txt" id="taskText"></div>
+    <div class="tfig" id="taskFig"></div>
     <button id="assessBtn" title="Оценить, как ученик справился с задачей">🏁 Разбор</button>
     <button id="taskClear" title="Убрать задание">×</button>
   </div>
@@ -651,7 +656,8 @@ function renderTaskBar() {
   if (!activeTask) { bar.hidden = true; return; }
   bar.hidden = false;
   const fig = activeTask.figure ? figureSvg(activeTask.figure) : '';
-  $('taskText').innerHTML = `<b>Задание №${activeTask.number} · ${esc(activeTask.topic)}</b>${esc(activeTask.statement).replace(/\n/g, '<br>')}${fig}`;
+  $('taskText').innerHTML = `<b>Задание №${activeTask.number} · ${esc(activeTask.topic)}</b>${esc(activeTask.statement).replace(/\n/g, '<br>')}`;
+  $('taskFig').innerHTML = fig;
 }
 $('taskClear').onclick = () => { switchTask(null); };
 

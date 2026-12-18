@@ -1,55 +1,104 @@
 # EGE Tutor
 
-**Русская версия:** [README.md](README.md)
+**Русская версия:** [README.md](README.md) · **License:** [PolyForm Noncommercial 1.0.0](LICENSE)
 
 A local, voice-first tutor for the Russian Unified State Exam (ЕГЭ). You ask a question
 by voice or text, or attach a photo of a problem — the model reads it, guides you step
-by step (it never hands out the answer), draws geometry diagrams, speaks in a neural
-voice and keeps track of your weak spots. Subjects: profile mathematics, computer
+by step (it never hands out the answer), draws precise geometry diagrams, speaks in a
+neural voice and keeps track of your weak spots. Subjects: profile mathematics, computer
 science, Russian language.
 
 Everything runs on your own machine: a Node server, neural TTS (OmniVoice) and speech
 recognition (Whisper) run locally on the GPU. Only the LLM requests go to the provider
 you choose.
 
+![Main screen: chat with the tutor, task bank and task bar with a diagram](docs/screenshots/chat.png)
+
 > **License: PolyForm Noncommercial 1.0.0** — personal and non-commercial use only.
 > Third-party components and their licenses are listed at the end.
 
 ## Features
 
-- **Chat with several LLM providers and automatic fallback** — if one model is down
-  (429/503/timeout), the server switches to the next live one. Providers and models are
-  configured in `providers.json`; API keys are read from your OpenCode config.
-- **Photo of a problem** — paste or attach an image; vision models read it and the tutor
-  confirms what it understood before guiding you.
-- **Step-by-step tutoring prompts** — per subject (math / CS / Russian), the model is
-  forbidden to give the final answer immediately; it asks one question per turn.
-- **Task banks** — 61 curated tasks (`banks/*.json`): math 19, computer science 17,
-  Russian 25. The tutor sees the reference answer, solution and ФИПИ grading criteria.
-- **The model can send tasks from the bank** — ask «дай задачу по планиметрии» and the
-  model replies with a `bank` block; the server resolves it and the UI shows a task card.
-- **Geometry diagrams** — the model describes a figure as JSON (`figure` block) and the
-  app renders it as precise SVG: triangles, circles, right-angle marks, arcs, tick marks,
-  labels. No AI-generated images — those get geometry wrong.
-- **Neural TTS (OmniVoice)** — cloned voices (`narrator`, `tsundere`, `sensei`), voice
-  design fallback, RTF 0.17–0.39 on an RTX 5070. Speech starts after the full answer and
-  is played gaplessly through Web Audio (0 ms gaps between chunks).
-- **Voice dialogue mode** — press **🗣 Диалог**: listen → transcribe → send → answer by
-  voice → listen again, hands-free. End of utterance is detected by silence (VAD).
-- **Speech recognition (Whisper large-v3-turbo)** — local, on GPU, RTF 0.05–0.12;
-  browser recognition is the fallback.
-- **Student analytics** — every attempt is graded by a methodologist model
-  (`/api/assess`): solved / partial / failed, score, topics, error types, what to work on.
-  Scores are smoothed (0.65/0.35 EMA), so a topic moves from «weak» to «strong» as you
-  improve. The **📊 Progress** panel shows topics, frequent mistakes and «what to work on»
-  with a one-click «Дай задачу» button. The tutor's system prompt includes the profile,
-  so it adapts: more step-by-step checks in weak topics, shorter hints in strong ones.
-- **Sessions** — every dialog is saved to `data/sessions/` and restored on reload.
-- **Personas** — neutral / tsundere / sensei: each has its own prompt and voice.
-- **PWA** — installable on a phone (same Wi-Fi; microphone on a phone requires HTTPS or
-  localhost, see Limitations).
-- **Windows desktop app** — a shortcut opens a Chrome `--app` window; the launcher starts
-  the server and TTS in the background and stops both when you close the window.
+- **🗣 Hands-free voice dialogue.** The **Диалог** button enables the full loop:
+  listen → transcribe → ask the model → speak the answer → listen again. End of
+  utterance is detected by silence (VAD), no button presses needed.
+- **🔊 Local neural TTS.** OmniVoice on your NVIDIA GPU: a 10-second phrase is
+  synthesised in ~1.5–2 s (**RTF 0.17–0.39**). Speech is played as a whole, without
+  pauses in the middle of an answer. Browser voice is the fallback when no GPU is
+  available.
+- **🎙 Local speech recognition.** Whisper large-v3-turbo in the same TTS service,
+  forced Russian language, **RTF 0.05–0.12**. Browser recognition (Chrome) is the
+  fallback when local ASR is not reachable.
+- **🧑‍🏫 Three tutor personas.** 🎓 Neutral (calm mentor), 💢 Tsundere (sharp-tongued
+  but caring; rhymes and teases) and 🥋 Sensei (strict, demands tidy solutions). Each
+  persona has its own system prompt and voice.
+- **📚 Three subjects and a starter bank of 61 tasks.** Profile maths (19), computer
+  science (17), Russian (25). Tasks include reference answers, solutions and ФИПИ
+  grading criteria — the tutor sees them but never gives the answer away.
+- **📐 Exact SVG diagrams, not AI-generated pictures.** For geometry the model sends
+  a figure description (points, segments, circles, arcs, right angles, tick marks,
+  labels) and the app computes the scale and renders a clean SVG.
+- **📊 Strong and weak spot analytics.** Every attempt is graded by a methodologist
+  model; per topic it tracks the score, errors and notes on what to improve. The
+  **Прогресс** panel shows the picture and offers a **«Дай задачу»** button for weak
+  topics.
+- **📷 Photo of a problem.** Take a photo or paste from the clipboard — a vision model
+  reads the statement and confirms what it understood before guiding the solution.
+- **🧠 A tutor, not an answer key.** Each subject has its own prompt: one step per
+  turn, a question at the end, an explanation of the exact mistake rather than just
+  «wrong».
+- **🔄 Reliable model fallback.** Models are listed in `providers.json`; if the chosen
+  one is down (429/503/timeout), the server switches to the next live model and says
+  so in chat. Answers cut off mid-sentence are detected and re-requested.
+- **💾 Dialog memory.** Every dialog is saved to `data/sessions/` and restored after a
+  reload — together with the attached bank task and persona.
+- **📱 PWA and desktop app window.** Installable on a phone (same Wi-Fi); on Windows a
+  shortcut opens a separate Chrome `--app` window without address bar or tabs.
+- **🔒 Privacy.** Voice, recognition, history and statistics stay on your machine;
+  only LLM requests go to the provider.
+
+## Screenshots
+
+| Main screen: chat, task bank and task bar | Diagram in the tutor's answer |
+|---|---|
+| ![Chat](docs/screenshots/chat.png) | ![Diagram](docs/screenshots/figure.png) |
+| **Voice dialogue mode: speak — I listen and answer by voice** | **Student progress: weak topics and what to work on** |
+| ![Dialogue](docs/screenshots/dialogue.png) | ![Progress](docs/screenshots/progress.png) |
+
+<p align="center">
+  <img src="docs/screenshots/mobile.png" width="260" alt="Mobile view" />
+  <br />
+  <sub>Mobile view (PWA): header, chat, task bar with a diagram and voice controls.</sub>
+</p>
+
+*Screenshots show demo dialogs and statistics prepared for this README; no real student
+data is included.*
+
+## Implementation highlights
+
+- **Whole-answer, gapless speech.** The client waits for the complete answer, splits it
+  into ~260-character chunks, synthesises them in 2 workers and plays them via Web Audio
+  back-to-back (0 ms gap). The trade-off is that speech starts after the model finishes
+  writing, but there are no pauses in the middle.
+- **Voice cache keyed by voice, rate and text** (`voice|rate|text`), so switching a
+  voice or persona is heard immediately even if the phrase was already spoken.
+- **Synthetic "nobody's" voices.** Built-in references (`narrator`, `tsundere`, `sensei`)
+  are generated by Qwen3-TTS-VoiceDesign from a text description
+  (`tts/make_voices.py`) — no recordings of real people, no third-party consents.
+- **Persona = prompt + voice.** Changing the character switches the voice too;
+  teaching rules outrank the character, so even the tsundere never gives the answer.
+- **Formulas and speech.** LaTeX is rendered by KaTeX on screen and converted to
+  pronounceable Russian for TTS (`\log_2(x-3)` → «логарифм по основанию 2…»).
+- **Tasks from the bank are suggested by the model.** On «give me a planimetry task»
+  the model replies with a `bank` block; the server resolves it, sends the task to the
+  client and attaches it to the dialog with its diagram, solution and criteria.
+- **Smoothed analytics.** A topic score is updated as
+  `0.65·old + 0.35·new`, so one lucky attempt does not erase history and an improved
+  topic moves from "weak" to "strong" on its own. The profile is injected into the
+  tutor's system prompt.
+- **Optional stress marks.** U+0301 stress marks are stripped before synthesis;
+  the stress-marker tool (`OV_STRESS=1`) is off by default — in testing it more often
+  hurt ASR («уравнение» → «уровнение»).
 
 ## Requirements
 
@@ -95,21 +144,21 @@ variable). You need at least one OpenAI-compatible provider:
 Which models appear in the header is defined in `providers.json` (provider, model, label,
 whether it supports images). After editing keys press «Проверить» or call `GET /api/reload`.
 
-## Not included in the repository
-
-- `data/` — dialog history, student statistics, the browser profile, logs (personal data);
-- `tts/models/`, `tts/*.venv/`, `node_modules/` — downloaded or installed locally.
-
 ## Running
 
 **Desktop app:** the «ЕГЭ-репетитор» shortcut opens a separate window (Chrome `--app`
-mode, no address bar or tabs). The server starts automatically and shuts down when the
-window is closed. If the shortcut is gone, recreate it:
+mode, no address bar or tabs). The server and TTS start automatically and shut down when
+the window is closed. Clicking again while the window is open does not spawn another one.
+If the shortcut is gone, recreate it:
 
 ```powershell
 cd ege-tutor
 powershell -ExecutionPolicy Bypass -File launcher\install-shortcut.ps1
 ```
+
+How it works: shortcut → `wscript.exe launcher\start.vbs` (no console window) →
+`launcher/launcher.mjs` → server + Chrome window. Startup log: `data\server.log`.
+The browser profile lives in `data\app-profile` and does not touch your main Chrome.
 
 **Manually** (in a normal browser):
 
@@ -129,27 +178,51 @@ $env:HOST="0.0.0.0"; node server.mjs
 Then open `http://<computer-IP>:7777` and «Add to home screen». The port can be changed
 with `$env:PORT="8080"`.
 
-## Tests
+## Voice and TTS
 
-```powershell
-npm test        # = node --test, Node 20+ built-in runner, no dependencies
-```
+The main voice is **OmniVoice** (k2-fsa/OmniVoice, 0.6B, 600+ languages, CC-BY-NC
+weights) running on your GPU via a separate service `tts\ov_service.py` (port 7788,
+environment `tts\ov.venv`). **RTF 0.17–0.39**: a 10-second phrase takes ~1.5–2 s, i.e.
+3–6× faster than real time. The indicator at the bottom shows `● нейро-TTS` (local) or
+`○ браузерный` (service not running, falls back to the browser voice).
 
-`test/` (28 tests) covers the most fragile parts:
+- Voices are **synthetic references** in `data/tts/voices/<id>/ref.wav` + `ref.txt`
+  (built-in: `narrator` — warm female, `tsundere` — tsundere, `sensei` — sensei, plus
+  any you add). All built-in samples were generated by Qwen3-TTS-VoiceDesign
+  (`tts\make_voices.py`) from text descriptions: they belong to no real person and need
+  no one's consent. OmniVoice clones such a sample via `create_voice_clone_prompt`
+  ("voice design → clone"). If a voice has no `ref.wav`, OmniVoice falls back to **voice
+  design** using `VOICE_SPECS[id]["instruct"]`.
+- **Voice selection.** A persona sets its own voice: switching the character
+  (Цундере/Сенсей/Обычный) switches the voice dropdown automatically and saves it. You
+  can also pick a voice manually; that overrides the persona voice until the next
+  persona change.
+- **Speech starts after the full answer, but is gapless.** The client splits the
+  finished answer into ~260-character chunks, synthesises them in 2 workers and schedules
+  them back-to-back via Web Audio (0 ms gap).
+- Speakable formulas (`latexToSpeech`) are pronounced as «логарифм по основанию 5» etc.
+- Speech rate is a tempo multiplier (linear resampling); quality is best at 0.9–1.15×.
+  Stress marks (U+0301) are stripped before synthesis; the optional stress-marker tool
+  (`OV_STRESS=1`) is off by default.
+- The browser voice remains a fallback: choose «🖥 Браузерный (быстрый)» in the dropdown
+  or simply don't start the TTS service.
+- A second engine is still included — **Qwen3-TTS 1.7B** (`tts\tts_service.py`,
+  `tts\.venv`, Russian stress LoRA). It is more accurate with stress but slower
+  (RTF ~1.7). Stop OmniVoice and run
+  `tts\.venv\Scripts\python.exe tts\tts_service.py`: the API is the same, server and
+  client stay unchanged.
 
-- `figure.test.mjs` — diagram rendering (`public/figure.js`): triangles, right angle,
-  dashed lines, circles, arcs, tick marks, hidden labels, y-up coordinates, HTML
-  escaping, graceful failure on bad JSON;
-- `text.test.mjs` — `looksCut` (truncated answers: dangling comma, unclosed `$$`,
-  unclosed code fence), `splitForTts`, `cleanSpeechText` (figure JSON is never spoken),
-  `latexToSpeech` (formulas → pronounceable Russian);
-- `analyze.test.mjs` — analytics (`lib/analyze.mjs`): 0.65/0.35 score smoothing,
-  weak/mid/strong levels, recommendations, note/history limits, bank task selection,
-  JSON extraction from model replies;
-- `banks.test.mjs` — validates all banks: required fields, unique ids, diagrams render
-  and reference existing points.
+First run: `setup_omni.bat` (Python 3.13 environment + torch CUDA + omnivoice + model
+download, ~3.3 GB). After that `start.bat` or the desktop shortcut brings up both the
+server and OmniVoice in the background (logs in `data\server.log` and `data\tts.log`)
+and stops them when the window closes. Manual TTS launch:
+`tts\ov.venv\Scripts\python.exe tts\ov_service.py` (models are looked up in
+`tts\models\`, fetched by `tts\fetch.py` with resume and 24 threads).
+Dialogue mode also needs Whisper (~1.6 GB):
+`tts\fetch.py openai/whisper-large-v3-turbo`. It loads in ~4 s and takes ~1.6 GB VRAM
+(~5.6 GB total together with OmniVoice).
 
-## Custom voices
+### Custom voices
 
 A voice is a reference in `data/tts/voices/<id>/ref.wav` + `ref.txt` (+ optional
 `label.txt`). All built-in voices are **synthetic** — generated by Qwen3-TTS-VoiceDesign
@@ -192,31 +265,175 @@ clean single-speaker speech with the exact transcript.
 3. **Apply without restarting:** `POST http://127.0.0.1:7777/api/tts/reload` — the new
    voice appears in the dropdown as `🗣 <label>` and is picked up on the next TTS start.
 
-OmniVoice also works without any reference files: it falls back to voice design using
-`VOICE_SPECS[id]["instruct"]` (e.g. `female, young adult, high pitch`).
-
 Keep each reference **5–10 seconds**: shorter than 2 s is unstable, longer than 20 s
 slows generation dramatically (RTF 10+ instead of ~0.4). OmniVoice takes one reference
 per call (there is no multi-clip array in the API), so **don't concatenate several
 takes into one `ref.wav`** — keep them as separate voices and switch between them.
 
-## How it works
+## Voice dialogue mode
 
-| Part | Where | Port |
+The **🗣 Диалог** button in the composer enables the hands-free voice loop:
+
+1. listen → 2. transcribe → 3. send to the model → 4. speak the answer → 5. listen again.
+
+- End of utterance is detected by silence (~0.9 s) via browser VAD; if you say nothing,
+  it simply keeps listening.
+- Recognition is **Whisper-large-v3-turbo** inside `ov_service.py` (the same process as
+  TTS); `POST /api/asr` accepts 16 kHz WAV. After warm-up **RTF 0.05–0.12**: 5 seconds
+  of speech are transcribed in 0.2–0.4 s. Language is forced to Russian (`OV_ASR_LANG`),
+  so short phrases don't drift into Ukrainian/Polish. Whisper converts numbers to digits
+  («восемнадцать» → «18») — a plus for maths.
+- The button shows the state: `🗣 слушаю…` → `🗣 распознаю…` → `🗣 Диалог · вкл`. `⏹`
+  stops both speech and dialogue mode.
+- If local ASR is unavailable, **browser recognition** (Chrome, needs internet, audio
+  goes to Google) is used as a fallback. That path is not local.
+- The microphone permission is asked once. `127.0.0.1` is a secure context; on a phone
+  via `http://192.168.x.x:7777` the browser blocks the microphone — use HTTPS or a tunnel.
+- Disable recognition completely with `OV_ASR=0` before starting TTS.
+
+**Voice input into the box.** 🎤 or Ctrl+Space transcribes into the input (local ASR or
+browser). **Photo.** 📷, Ctrl+V or the phone camera; images are downscaled to 1400 px.
+When a dialog contains a photo, fallback models are limited to vision-capable ones.
+
+## Personas
+
+The dropdown next to the voice. A persona sets two layers at once:
+
+- *model character* — an extra block appended to the system prompt on the server;
+- *voice* — preferred voice, pitch and rate.
+
+There are three personas (`personas.json`):
+
+| Persona | Character | Voice |
 |---|---|---|
-| App server (static, chat SSE, banks, sessions, profile) | `server.mjs` | 7777 |
-| Neural TTS + speech recognition (OmniVoice + Whisper) | `tts/ov_service.py` | 7788 |
-| Analytics (pure functions) | `lib/analyze.mjs` | — |
-| UI (single-page, no build step) | `public/index.html`, `public/figure.js`, `public/text.js` | — |
-| Desktop launcher | `launcher/launcher.mjs` | — |
-| Task banks | `banks/{math,inf,russian}.json` | — |
-| Personas (prompt + voice) | `personas.json` | — |
-| Models shown in the UI | `providers.json` | — |
+| 🎓 Обычный | neutral tutor | `narrator` (synthetic warm female), 1.0× |
+| 💢 Цундере | proud, sharp-tongued, praises through denial, genuinely wants you to understand; rhymes, teases, may swear when the student is lazy or jokes | `anime` («Аниме-цундере») or `synth` («Синтетический») if generated, otherwise `tsundere` — all synthetic; rate 1.06× |
+| 🥋 Сенсей | strict but fair mentor, demands order in written solutions | `sensei` (synthetic, male, low), rate 0.94× |
 
-`/api/chat` is an SSE stream of `model` / `delta` / `task` / `fallback` / `done` events.
-If a provider cuts the stream mid-sentence, the client detects it (`looksCut`) and
-re-requests the answer, keeping the longer variant. The `[chat]` line in `data/server.log`
-records the character count and `finish_reason` for every answer.
+Voice character is defined by the reference clip (and its description for voice design);
+the pitch slider was removed — OmniVoice does not change pitch on the fly.
+
+The tsundere avatar in chat becomes 💢 and the bubble gets a pink border. Teaching rules
+outrank the character: she never gives the answer even if asked.
+
+To add a persona: append an object to `personas.json` (`id`, `name`, `emoji`, `prompt`,
+`rateMul`, `testPhrase`), add a voice with the same `id` to `VOICE_SPECS` in
+`tts\ov_service.py` (description `instruct` and label), optionally put
+`data\tts\voices\<id>\ref.wav` + `ref.txt`, restart TTS and call `/api/reload`. The
+persona is saved with the session, so old dialogs reopen with the character they were
+held with.
+
+## Task banks and diagrams
+
+**Task banks.** 61 tasks in `banks/`:
+
+- `math.json` — 19 tasks (№1–19, including 13, 15, 16, 18, 19 with ФИПИ criteria);
+- `inf.json` — 17 tasks (number systems, logic, algorithms, networks, game theory);
+- `russian.json` — 25 tasks (stress, paronyms, spelling, punctuation, essay 27 with criteria).
+
+Clicking a task starts a new dialog with the task attached to the context. The model
+sees the statement, reference answer, solution and criteria, but is forbidden to give the
+answer — only to guide step by step. The statement stays in the bar above the input and
+can be removed with ×.
+
+**Diagrams.** For geometry the tutor draws the scheme itself — not an AI image, but a
+precise SVG built by the app. The model sends the figure description, the app computes
+the scale and renders it:
+
+````
+```figure
+{"points":{"C":[0,0],"A":[0,6],"B":[8,0]},
+ "segments":["CA","CB","AB"],
+ "right":[{"at":"C","a":"A","b":"B"}],
+ "circles":[{"center":[2,2],"r":2}],
+ "texts":[{"at":[-0.7,3],"text":"6"}]}
+```
+````
+
+Supported: `points` (arbitrary units, y axis up, scale chosen automatically), `segments`
+(`"AB"` or coordinates, `{"p":"AB","dash":true}` for dashed), `polygons` (fill),
+`circles` (centre as coordinates or point name), `arcs` (angle arc at a vertex), `right`
+(right-angle mark), `ticks` (equal-side tick marks, `n` per side), `texts` (labels),
+`hideLabels`. Vertex labels are placed automatically outside the figure. The model
+rules live in `PROMPTS.math` in `server.mjs`.
+
+**The model can send tasks from the bank.** You don't have to click the list: ask «дай
+задачу по планиметрии» and the server passes the bank catalogue (id · number · topic ·
+statement start · `[has diagram]`) to the model, which answers with a block:
+
+````
+```bank
+{"id":"math-1-1"}
+```
+````
+
+(`{"number":3}` by number, `{"topic":"Планиметрия"}` by topic). The server resolves the
+task in the bank, sends it to the client as a `task` event; the client shows a task card
+with the statement and diagram, attaches the task to the dialog (task bar above the
+input, highlight in the list, saved in the session) — from there the tutor uses the
+reference solution and criteria from the bank. If the model still duplicates the drawing
+in its own `figure` block, the duplicate is dropped. A bank task's diagram is the `figure`
+field in `banks/*.json`, same format as the `figure` block (`math-1-1`, `math-1-2`,
+`math-6-1`, `math-8-1` already have one).
+
+## Student analytics
+
+The app keeps a student profile in `data/profile.json` and updates it as you study.
+
+- **Grading an attempt.** After a solution, the dialog is sent to a methodologist model
+  (`POST /api/assess`): it determines `solved` (yes/partial/no), `score` 0..1, topics,
+  error types («doesn't know the formula», «arithmetic error», «doesn't finish»…), what
+  to work on and a one-line summary.
+- **When it runs.** Manually via the **🏁 Разбор** button in the task bar (the result is
+  shown as a card in chat). Automatically and silently when you abandon a task: pick
+  another bank task, press «Новый диалог», switch subject — if the attempt had at least
+  2 student messages.
+- **How it accumulates.** Per topic: number of attempts, correct/partial/failed, up to 4
+  "what to improve" notes and a smoothed score
+  `score = 0.65·score + 0.35·new_attempt` — recent attempts weigh more, but one lucky
+  attempt does not erase history. Error types are counted globally; the last 20 attempts
+  are kept in history.
+- **The 📊 Прогресс panel** (sidebar button, also shows the overall score): overall
+  percentage, topics with bars (red weak, yellow mid, green strong), a **«Что проработать»**
+  block with reasons and a **«Дай задачу»** button that asks the tutor for a bank task on
+  that topic, frequent errors and a reset button.
+- **The tutor adapts.** A profile summary (weak/strong topics, frequent errors) is added
+  to the system prompt: more intermediate questions and basic-formula checks in weak
+  topics, shorter hints and harder tasks in strong ones.
+
+Reset: the reset button in the panel or `DELETE /api/profile`. You can also delete
+`data/profile.json` manually.
+
+## Models, truncation and formulas
+
+**Models.** The list is in `providers.json`, the dropdown is in the header, 👁 means
+vision-capable. If a model fails (429/503/timeout), the server moves to the next live one
+and tells you in chat which one it switched to. The «Проверить» button pings all of them.
+
+**Truncated answers.** Providers (Gemini in particular) sometimes cut the stream
+mid-sentence: 60–250 characters arrive and the stream closes with `finish_reason: stop`
+or none at all. Therefore:
+
+- the answer limit is raised to 3000 tokens (`max_tokens` in `server.mjs`) — at 1200 the
+  model's "thinking" ate the budget and answers were cut or empty;
+- the client checks for truncation (`looksCut`: unclosed `$$`/code fence, dangling comma,
+  long sentence without a final period) and **re-requests** the answer, keeping the
+  longer variant; the footer shows `· повтор`;
+- if a provider returned part of the text and then failed, the server does not mix in
+  another model's answer (that produced gibberish) — it closes the turn and the client
+  re-requests;
+- `data\server.log` records a line per answer:
+  `[chat] Gemini 3.5 Flash Lite: 374 симв., finish=stop, done=true` — `finish=нет,
+  done=false` means the stream was cut on the provider side.
+
+**Formulas** are rendered by KaTeX, never shown as raw LaTeX.
+
+## PWA and mobile view
+
+Manifest + service worker: installable to the phone home screen; the shell is cached
+(the API never is — it carries live answers). On narrow screens the sidebar becomes a
+slide-out drawer opened by ☰, the header wraps, and the composer plus buttons stay under
+your thumb.
 
 ## API
 
@@ -238,6 +455,57 @@ records the character count and `finish_reason` for every answer.
 | POST | `/api/tts/reload` | re-read voices (after `add_voice.py`) |
 | GET/POST | `/api/asr/health`, `/api/asr` | local speech recognition |
 
+## Files
+
+- `server.mjs` — server: static files, banks, sessions, chat with fallback, profile, `/api/assess`.
+- `lib/analyze.mjs` — pure student analytics (no fs/network): scores, summary, recommendations, task selection, JSON extraction.
+- `launcher/launcher.mjs` — starts the server and the app window.
+- `launcher/start.vbs` — launch without a console window (from the shortcut).
+- `launcher/install-shortcut.ps1` — creates desktop and Start menu shortcuts.
+- `providers.json` — list of models.
+- `personas.json` — tutor characters (prompt + voice/rate).
+- `banks/*.json` — task banks.
+- `public/index.html` — the whole UI.
+- `public/figure.js`, `public/text.js` — pure client functions (diagrams, text parsers) kept separate for tests.
+- `public/app.ico` — app and shortcut icon.
+- `public/sw.js`, `public/manifest.webmanifest`, `public/icon-*.png` — PWA.
+- `docs/screenshots/` — README screenshots.
+- `test/` — automated tests (`npm test`).
+- `tts/ov_service.py` — local OmniVoice + Whisper (port 7788).
+- `tts/tts_service.py` — optional second engine, Qwen3-TTS (same API).
+- `tts/add_voice.py` — build your own voice reference from WAV.
+- `tts/make_voices.py` — synthetic voices via Qwen3-TTS-VoiceDesign.
+- `tts/voice_texts.md` — sample phrases for recording your voice.
+- `data/sessions/` — saved dialogs (created automatically).
+- `data/tts/voices/` — voice references (created automatically, not committed).
+- `data/profile.json` — accumulated student statistics.
+- `data/server.log` — app startup and chat log.
+
+## Tests
+
+```powershell
+npm test        # = node --test, Node 20+ built-in runner, no dependencies
+```
+
+`test/` (28 tests) covers the most fragile parts:
+
+- `figure.test.mjs` — diagram rendering (`public/figure.js`): triangles, right angle,
+  dashed lines, circles, arcs, tick marks, hidden labels, y-up coordinates, HTML
+  escaping, graceful failure on bad JSON;
+- `text.test.mjs` — `looksCut` (truncated answers: dangling comma, unclosed `$$`,
+  unclosed code fence), `splitForTts`, `cleanSpeechText` (figure JSON is never spoken),
+  `latexToSpeech` (formulas → pronounceable Russian);
+- `analyze.test.mjs` — analytics (`lib/analyze.mjs`): 0.65/0.35 score smoothing,
+  weak/mid/strong levels, recommendations, note/history limits, bank task selection,
+  JSON extraction from model replies;
+- `banks.test.mjs` — validates all banks: required fields, unique ids, diagrams render
+  and reference existing points.
+
+## Not included in the repository
+
+- `data/` — dialog history, student statistics, the browser profile, logs (personal data);
+- `tts/models/`, `tts/*.venv/`, `node_modules/` — downloaded or installed locally.
+
 ## Limitations
 
 - **Platform:** the launcher and `.bat` files are Windows-only. The server and the web UI
@@ -250,7 +518,8 @@ records the character count and `finish_reason` for every answer.
   `banks/<subject>.json` and calling `/api/reload`.
 - **Free LLM providers** are rate-limited and may cut responses — the client detects and
   retries them, but a paid key is more reliable.
-- **This is a hobby project:** no CI, the whole UI is one `public/index.html`.
+- **This is a hobby project:** there are automated tests (`npm test`, 28 of them), but no
+  CI; the whole UI is one `public/index.html` with no build step.
 
 ## Licenses and restrictions
 
