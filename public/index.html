@@ -1656,9 +1656,8 @@ function voiceList() {
   return out;
 }
 
-// голос, который персона хочет по умолчанию: для цундере — синтетический «аниме» (anime),
-// если он есть на сервере, иначе личный myvoice, иначе штатный голос персоны
-const PERSONA_VOICE = { default: ['narrator'], tsundere: ['anime', 'myvoice'], sensei: ['sensei'] };
+// голос, который персона хочет по умолчанию: все синтетические (VoiceDesign); если его нет — штатный голос персоны
+const PERSONA_VOICE = { default: ['narrator'], tsundere: ['anime', 'synth', 'tsundere'], sensei: ['sensei'] };
 function personaVoiceFor(pid) {
   const ids = voiceList().map((v) => v.id);
   for (const want of [].concat(PERSONA_VOICE[pid] || [])) {
@@ -1672,20 +1671,9 @@ function personaVoiceId() {
   return personaVoiceFor(personaId);
 }
 
-// один раз переводим голос цундере с личного myvoice на синтетический anime
-function migrateVoiceDefault() {
-  if (localStorage.getItem('voiceMigratedAnime') === '1') return;
-  if (!voiceList().some((v) => v.id === 'anime')) return;
-  if (personaId === 'tsundere' && localStorage.getItem('voiceId') === 'myvoice') {
-    localStorage.setItem('voiceId', 'anime');
-    $('voiceSel').value = 'anime';
-  }
-  localStorage.setItem('voiceMigratedAnime', '1');
-}
-
+// голос, сохранённый пользователем; если его больше нет (голос удалён) — штатный голос персоны
 function curVoiceId() {
   const saved = localStorage.getItem('voiceId');
-  if (saved === 'myvoice3') return personaVoiceId();   // старый id после переименования
   if (saved && voiceList().some((v) => v.id === saved)) return saved;
   return personaVoiceId();
 }
@@ -1716,7 +1704,6 @@ function syncVoices(list) {
   serverVoices = list;
   fillVoices();
   if (prev === '__browser__') $('voiceSel').value = prev;
-  migrateVoiceDefault();
   renderedVoices = sig;
 }
 
