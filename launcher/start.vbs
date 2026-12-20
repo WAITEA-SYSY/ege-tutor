@@ -8,10 +8,14 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 
 base = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))
 
-' ищем node: сначала рядом с системным, потом в PATH
-nodeExe = "C:\programs\node_js\node.exe"
+' ищем node: сначала рядом с приложением (установщик кладёт его туда),
+' потом старый системный путь, потом PATH
+nodeExe = base & "\node.exe"
 If Not fso.FileExists(nodeExe) Then
-  nodeExe = "node.exe"
+  nodeExe = "C:\programs\node_js\node.exe"
+  If Not fso.FileExists(nodeExe) Then
+    nodeExe = "node.exe"
+  End If
 End If
 
 cmd = """" & nodeExe & """ """ & base & "\launcher\launcher.mjs"""

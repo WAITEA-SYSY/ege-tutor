@@ -173,14 +173,46 @@ filled in, the answer is graded by AI; otherwise it is checked automatically.
 
 ## Requirements
 
-- **Windows 10/11** — launcher and `.bat` scripts (the server itself is cross-platform)
-- **Node.js 20+**
-- **Python environment** — installed by the script through [`uv`](https://github.com/astral-sh/uv)
+- **Ready installer (one exe):** Windows 10/11 x64, ~8.5 GB of disk space, no Node.js or
+  Python needed — everything is bundled. No internet connection is required to install.
 - **NVIDIA GPU with ~6 GB VRAM** — for local voice and speech recognition. Without it the
   app still works: browser voice and browser speech recognition are used instead.
-- **An API key for at least one LLM provider** (see «Provider keys»)
+- **An API key for at least one LLM provider** (see «Provider keys»). Keys are not bundled
+  into the installer — enter them in the app or in the OpenCode config.
+- **For running from source:** Node.js 20+, Python environment installed by the script
+  through [`uv`](https://github.com/astral-sh/uv).
 
 ## Installation
+
+### Ready installer (everything in one exe)
+
+Run `EGE-Tutor-Setup.exe` → choose a folder → «Установить». The installer unpacks
+everything needed into the chosen folder: the app, Node.js, the Python environment,
+OmniVoice neural TTS, Whisper speech recognition, models and synthetic voices
+(~8.5 GB on disk). It creates desktop and Start menu shortcuts and registers
+«Удалить ЕГЭ-репетитор» in Apps & Features. The default folder is
+`%LOCALAPPDATA%\Programs\EGE-Tutor` (no administrator rights required); any other folder
+can be selected. Installing over an existing copy keeps personal data in `data/`.
+
+The first launch takes ~1 minute (OmniVoice and Whisper load). LLM API keys are not
+included: click **«🔑 Ключи»** in the app header and paste a provider key. The program can
+be removed via Apps & Features or the «Удалить ЕГЭ-репетитор» shortcut — the uninstaller
+can either keep the `data` folder or delete everything.
+
+Build the installer from source (requires Node.js, 7-Zip and .NET Framework 4.x/csc):
+
+```powershell
+node installer/build-installer.mjs          # → dist/EGE-Tutor-Setup.exe (full, ~5–6 GB)
+node installer/build-installer.mjs --tiny   # quick test installer without TTS
+```
+
+Inside is a small WinForms stub (folder picker, progress bar, shortcuts, uninstall
+registry entry) with a 7z archive appended to it. The installer includes the OmniVoice
+and Whisper models; the optional Qwen3-TTS models (second engine and voice generator) and
+`tts/.venv` are not included — install them manually via `setup_tts.bat` if needed.
+`dist/` is not committed to the repository.
+
+### From source
 
 ```powershell
 git clone <repository-url> ege-tutor
@@ -195,9 +227,11 @@ The first launch takes a few minutes while models are downloaded. After that `st
 
 ## Provider keys
 
-Keys are never stored in the repository. The app reads them from the OpenCode config at
-`%USERPROFILE%\.config\opencode\opencode.json` (override with the `OPENCODE_CFG` env
-variable). You need at least one OpenAI-compatible provider:
+Keys are never stored in the repository. You can enter them directly in the app: the
+**«🔑 Ключи»** button in the header lists providers, saves the baseURL and API key to
+`data/keys.json` (locally) and re-checks the models immediately. The app also reads the
+OpenCode config at `%USERPROFILE%\.config\opencode\opencode.json` (override with the
+`OPENCODE_CFG` env variable). You need at least one OpenAI-compatible provider:
 
 ```json
 {
@@ -212,8 +246,9 @@ variable). You need at least one OpenAI-compatible provider:
 }
 ```
 
-Which models appear in the header is defined in `providers.json` (provider, model, label,
-whether it supports images). After editing keys press «Проверить» or call `GET /api/reload`.
+Keys from `data/keys.json` take priority over the OpenCode config. Which models appear in
+the header is defined in `providers.json` (provider, model, label, whether it supports
+images). After editing keys press «Проверить» or call `GET /api/reload`.
 
 ## Running
 
@@ -519,6 +554,7 @@ your thumb.
 |---|---|---|
 | GET | `/api/providers` | models and whether keys are configured |
 | GET | `/api/health` | pings all models |
+| GET/POST | `/api/keys` | provider list and key status / save a key to `data/keys.json` |
 | GET | `/api/banks` | list of banks |
 | GET | `/api/bank?subject=math` | tasks of a bank |
 | GET | `/api/personas` | personas (prompt + voice) |
@@ -560,10 +596,14 @@ your thumb.
 - `tts/add_voice.py` — build your own voice reference from WAV.
 - `tts/make_voices.py` — synthetic voices via Qwen3-TTS-VoiceDesign.
 - `tts/voice_texts.md` — sample phrases for recording your voice.
+- `installer/build-installer.mjs` — builds the offline one-exe installer (staging, csc, 7z, concatenation).
+- `installer/installer.cs` — installer stub exe (folder picker, progress, shortcuts, registry, venv retargeting).
+- `installer/uninstaller.cs` — uninstaller (keep `data` or delete everything).
 - `data/sessions/` — saved dialogs (created automatically).
 - `data/tts/voices/` — voice references (created automatically, not committed).
 - `data/profile.json` — accumulated student statistics and revision queue.
 - `data/custom-bank.json` — custom tasks added through the UI (created automatically, not committed).
+- `data/keys.json` — provider API keys entered via «🔑 Ключи» (created automatically, not committed).
 - `data/server.log` — app startup and chat log.
 
 ## Tests
@@ -591,7 +631,9 @@ npm test        # = node --test, Node 20+ built-in runner, no dependencies
 
 ## Not included in the repository
 
-- `data/` — dialog history, student statistics, the browser profile, logs (personal data);
+- `data/` — dialog history, student statistics, the browser profile, logs, local API keys
+  in `data/keys.json` (personal data);
+- `dist/` — built installers (build locally, not committed);
 - `tts/models/`, `tts/*.venv/`, `node_modules/` — downloaded or installed locally.
 
 ## Limitations

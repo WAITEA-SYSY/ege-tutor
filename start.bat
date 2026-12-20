@@ -17,6 +17,10 @@ rem 2) веб-сервер репетитора
 echo [2/2] поднимаю веб-сервер на порту 7777 ...
 timeout /t 3 /nobreak >nul
 start "" http://127.0.0.1:7777
-node server.mjs
+if exist "%~dp0node.exe" (
+  "%~dp0node.exe" server.mjs
+) else (
+  node server.mjs
+)
 
 endlocal

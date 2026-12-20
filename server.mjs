@@ -18,20 +18,80 @@ const HOST = process.env.HOST || '127.0.0.1';
 const OPENCODE_CFG = process.env.OPENCODE_CFG || join(homedir(), '.config', 'opencode', 'opencode.json');
 
 // ---------- конфиг ----------
+// Ключи можно хранить в конфиге OpenCode (как раньше) или ввести прямо в приложении:
+// тогда они лежат локально в data/keys.json и в репозиторий/установщик не попадают.
+const KEYS_FILE = join(HERE, 'data', 'keys.json');
+const DEFAULT_BASE_URLS = {
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  xkiro: 'https://api.xkiro.com/v1',
+  tokenharbor: 'https://tokenharbor.ai/v1',
+  bansos: 'https://bansos.gratis/v1',
+  llm7: 'https://api.llm7.io/v1',
+};
 function loadConfig() {
-  if (!existsSync(OPENCODE_CFG)) throw new Error(`Не найден конфиг opencode: ${OPENCODE_CFG}`);
-  return JSON.parse(readFileSync(OPENCODE_CFG, 'utf8').replace(/^\uFEFF/, ''));
+  if (!existsSync(OPENCODE_CFG)) return { providers: {} };
+  try {
+    return JSON.parse(readFileSync(OPENCODE_CFG, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (e) {
+    console.warn(`конфиг opencode не прочитан: ${e.message}`);
+    return { providers: {} };
+  }
+}
+let LOCAL_KEYS = { providers: {} };
+function loadLocalKeys() {
+  try {
+    if (existsSync(KEYS_FILE)) {
+      const j = JSON.parse(readFileSync(KEYS_FILE, 'utf8').replace(/^\uFEFF/, ''));
+      LOCAL_KEYS = j && typeof j === 'object' && j.providers && typeof j.providers === 'object' ? j : { providers: {} };
+    } else {
+      LOCAL_KEYS = { providers: {} };
+    }
+  } catch (e) {
+    console.warn(`локальные ключи не прочитаны: ${e.message}`);
+    LOCAL_KEYS = { providers: {} };
+  }
 }
 let CFG = loadConfig();
+loadLocalKeys();
 const PROVIDERS = JSON.parse(readFileSync(join(HERE, 'providers.json'), 'utf8'));
 
 function providerFor(id) {
+  const local = LOCAL_KEYS.providers?.[id];
+  const localBase = (local?.baseURL || DEFAULT_BASE_URLS[id] || '').replace(/\/$/, '');
+  if (localBase && local?.apiKey) return { baseURL: localBase, apiKey: local.apiKey };
   const p = CFG.providers?.[id];
   if (!p) return null;
   const baseURL = p.settings?.baseURL;
   const apiKey = p.settings?.apiKey || (p.env || []).map((e) => process.env[e]).find(Boolean);
   if (!baseURL || !apiKey) return null;
   return { baseURL: baseURL.replace(/\/$/, ''), apiKey };
+}
+
+function keysList() {
+  const ids = [...new Set(PROVIDERS.map((m) => m.provider))];
+  return ids.map((id) => {
+    const local = LOCAL_KEYS.providers?.[id];
+    const p = CFG.providers?.[id];
+    let source = null;
+    let apiKeyMasked = '';
+    let baseURL = local?.baseURL || p?.settings?.baseURL || DEFAULT_BASE_URLS[id] || '';
+    if (local?.apiKey) {
+      source = 'local';
+      apiKeyMasked = local.apiKey.length <= 8 ? '••••' : `${local.apiKey.slice(0, 4)}…${local.apiKey.slice(-4)}`;
+    } else if (p && providerFor(id)) {
+      source = 'opencode';
+      const key = p.settings?.apiKey || (p.env || []).map((e) => process.env[e]).find(Boolean) || '';
+      apiKeyMasked = key.length <= 8 ? (key ? '••••' : '') : `${key.slice(0, 4)}…${key.slice(-4)}`;
+    }
+    return {
+      id,
+      configured: !!providerFor(id),
+      source,
+      baseURL,
+      apiKeyMasked,
+      models: PROVIDERS.filter((m) => m.provider === id).map((m) => m.label),
+    };
+  });
 }
 
 // ---------- банки задач ----------
@@ -596,12 +656,43 @@ const server = createServer(async (req, res) => {
     if (path === '/api/reload') {
       try {
         CFG = loadConfig();
+        loadLocalKeys();
         loadBanks();
         loadPersonas();
         return json(res, 200, { ok: true, banks: Object.keys(BANKS), personas: PERSONAS.map((p) => p.id) });
       } catch (e) {
         return json(res, 500, { error: e.message });
       }
+    }
+
+    // ----- ключи LLM-провайдеров (локально, в data/keys.json) -----
+    if (path === '/api/keys' && req.method === 'GET') {
+      return json(res, 200, { keysFile: OPENCODE_CFG, providers: keysList() });
+    }
+
+    if (path === '/api/keys' && req.method === 'POST') {
+      let payload;
+      try { payload = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
+      const provider = String(payload.provider || '').trim();
+      const known = keysList().map((x) => x.id);
+      if (!known.includes(provider)) return json(res, 400, { error: 'неизвестный провайдер' });
+      const baseURL = String(payload.baseURL || DEFAULT_BASE_URLS[provider] || '').trim().replace(/\/$/, '');
+      const apiKey = String(payload.apiKey || '').trim();
+      if (!/^https?:\/\//i.test(baseURL)) return json(res, 400, { error: 'укажи baseURL (http:// или https://)' });
+      if (apiKey.length < 8) return json(res, 400, { error: 'ключ слишком короткий' });
+      const next = { providers: { ...(LOCAL_KEYS.providers || {}), [provider]: { baseURL, apiKey } } };
+      try {
+        mkdirSync(join(HERE, 'data'), { recursive: true });
+        writeFileSync(KEYS_FILE, JSON.stringify(next, null, 2));
+      } catch (e) {
+        return json(res, 500, { error: 'не удалось сохранить ключ: ' + e.message });
+      }
+      LOCAL_KEYS = next;
+      return json(res, 200, {
+        ok: true,
+        providers: keysList(),
+        configured: PROVIDERS.filter((m) => providerFor(m.provider)).length,
+      });
     }
 
     // ----- банки задач -----

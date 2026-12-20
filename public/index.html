@@ -173,10 +173,10 @@
   .prof-foot .danger { color: #ffb3b3; border-color: #6b2b2b; }
 
   /* ---- пробник, свои задачи, проверка решения ---- */
-  #examBack, #taskBack { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 40; }
-  #examBack.open, #taskBack.open { display: block; }
-  #exam, #taskModal { display: none; position: fixed; inset: 0; z-index: 41; place-items: center; padding: 16px; }
-  #exam.open, #taskModal.open { display: grid; }
+  #examBack, #taskBack, #keysBack { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 40; }
+  #examBack.open, #taskBack.open, #keysBack.open { display: block; }
+  #exam, #taskModal, #keysModal { display: none; position: fixed; inset: 0; z-index: 41; place-items: center; padding: 16px; }
+  #exam.open, #taskModal.open, #keysModal.open { display: grid; }
   .exam-card, .modal-card { width: min(720px, 100%); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   .exam-card { width: min(840px, 100%); max-height: 92vh; }
   .exam-card h3, .modal-card h3 { margin: 0 0 4px; font-size: 16px; }
@@ -247,6 +247,7 @@
     #model { order: 2; flex: 0 0 auto; max-width: 118px; padding: 5px 6px; font-size: 12px; }
     #check { order: 3; padding: 5px 7px; font-size: 12px; }
     #reset { order: 4; padding: 5px 7px; font-size: 12px; }
+    #keysBtn { order: 5; padding: 5px 7px; font-size: 12px; }
     main { padding: 10px 8px; }
     .composer { gap: 6px; }
     .bubble img { max-width: 180px; }
@@ -278,6 +279,7 @@
   <span class="status" id="status">проверяю…</span>
   <span class="spacer"></span>
   <button id="check" title="Проверить, какие модели сейчас отвечают">Проверить</button>
+  <button id="keysBtn" title="API-ключи LLM-провайдеров">🔑 Ключи</button>
   <button id="reset" title="Новый диалог">Новый диалог</button>
 </header>
 
@@ -347,6 +349,9 @@
 
 <div id="taskBack"></div>
 <div id="taskModal"><div class="modal-card" id="taskBody"></div></div>
+
+<div id="keysBack"></div>
+<div id="keysModal"><div class="modal-card" id="keysBody"></div></div>
 
 <script src="/vendor/katex/dist/katex.min.js"></script>
 <script src="/figure.js"></script>
@@ -1029,6 +1034,81 @@ function openTaskForm() {
 }
 $('addTaskBtn').onclick = openTaskForm;
 $('taskBack').onclick = closeTaskForm;
+
+// ---------- ключи LLM-провайдеров ----------
+function closeKeys() {
+  $('keysModal').classList.remove('open');
+  $('keysBack').classList.remove('open');
+}
+async function openKeys() {
+  closeDrawer();
+  let data = { providers: [] };
+  try {
+    const r = await fetch('/api/keys', { cache: 'no-store' });
+    if (r.ok) data = await r.json();
+  } catch {}
+  const list = data.providers || [];
+  const configured = list.filter((p) => p.configured).length;
+  const rows = list
+    .map((p) => {
+      const st = p.configured
+        ? `✅ ${p.source === 'local' ? 'ключ сохранён в приложении' : 'ключ из OpenCode'}${p.apiKeyMasked ? ' · ' + esc(p.apiKeyMasked) : ''}`
+        : '○ ключ не задан';
+      return `<div class="rec"><div><b>${esc(p.id)}</b><small>${esc(st)}${p.models && p.models.length ? ' · ' + esc(p.models.join(', ')) : ''}</small></div></div>`;
+    })
+    .join('');
+  const opts = list
+    .map((p) => `<option value="${esc(p.id)}" data-base="${esc(p.baseURL || '')}">${esc(p.id)}${p.configured ? ' ✓' : ''}</option>`)
+    .join('');
+  $('keysBody').innerHTML =
+    `<button class="prof-close" id="keysClose" title="Закрыть">×</button>` +
+    `<h3>Ключи LLM-провайдеров</h3>` +
+    `<p class="muted">Настроено провайдеров: <b>${configured}</b> из ${list.length}. Ключи хранятся только на этом компьютере — в <code>data/keys.json</code> или в конфиге OpenCode (<code>${esc(data.keysFile || 'opencode.json')}</code>). Без ключа репетитор не сможет отвечать.</p>` +
+    rows +
+    `<form id="keysForm">` +
+    `<div class="form-row"><label>Провайдер</label><select name="provider" id="keysProvider">${opts}</select></div>` +
+    `<div class="form-row"><label>Base URL (OpenAI-совместимый API)</label><input name="baseURL" id="keysBase" required></div>` +
+    `<div class="form-row"><label>API-ключ</label><input name="apiKey" id="keysKey" type="password" required placeholder="sk-..." autocomplete="off"></div>` +
+    `<div class="exam-row"><span class="muted" id="keysMsg"></span><span class="spacer"></span><button type="button" id="keysCancel">Закрыть</button><button type="submit" class="primary">Сохранить и проверить</button></div>` +
+    `</form>`;
+  const syncBase = () => {
+    const o = $('keysProvider') && $('keysProvider').selectedOptions[0];
+    if ($('keysBase')) $('keysBase').value = (o && o.dataset.base) || '';
+  };
+  $('keysProvider').onchange = syncBase;
+  syncBase();
+  $('keysClose').onclick = closeKeys;
+  $('keysCancel').onclick = closeKeys;
+  $('keysForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $('keysMsg');
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.disabled = true;
+    msg.textContent = 'сохраняю…';
+    try {
+      const r = await fetch('/api/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: $('keysProvider').value, baseURL: $('keysBase').value, apiKey: $('keysKey').value }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      await openKeys();
+      const m = $('keysMsg');
+      if (m) { m.textContent = 'Ключ сохранён — проверяю модели…'; m.style.color = '#8ef0b8'; }
+      await loadModels();
+      checkModels();
+    } catch (err) {
+      msg.textContent = '⚠ ' + err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $('keysModal').classList.add('open');
+  $('keysBack').classList.add('open');
+}
+$('keysBtn').onclick = openKeys;
+$('keysBack').onclick = closeKeys;
 
 // ---------- проверка письменного решения по фото ----------
 $('checkSolBtn').onclick = () => {
