@@ -3,7 +3,9 @@
 //
 // Что делает:
 //   1) собирает payload: приложение, node.exe, встроенный Python для venv,
-//      tts/ov.venv (OmniVoice + Whisper), модели OmniVoice и Whisper, голоса;
+//      tts/ov.venv (OmniVoice + Whisper) и синтетические голоса;
+//      веса моделей (~4,7 ГБ) в exe не вшиваются: Windows не запускает exe больше 4 ГБ,
+//      поэтому установщик скачивает их при установке (tts/fetch.py, галочка «скачать модели»);
 //   2) компилирует installer/installer.cs и uninstaller.cs через csc (.NET Framework 4.x);
 //   3) жмёт payload в 7z (LZMA2) и приклеивает архив к exe-заглушке;
 //   4) кладёт результат в dist/EGE-Tutor-Setup.exe.
@@ -126,7 +128,7 @@ mkdirSync(DIST, { recursive: true });
 
 const rootFiles = [
   'server.mjs', 'package.json', 'package-lock.json', 'personas.json', 'providers.json',
-  'README.md', 'README.en.md', 'LICENSE', 'start.bat', 'setup_omni.bat', 'setup_tts.bat',
+  'README.md', 'README.en.md', 'LICENSE', 'start.bat', 'setup_omni.bat', 'setup_tts.bat', 'setup_models.bat',
 ];
 for (const f of rootFiles) if (existsSync(join(ROOT, f))) copyFile(join(ROOT, f), f);
 
@@ -159,16 +161,9 @@ if (!TINY) {
   log('копирую tts/ov.venv (≈3.6 ГБ, чистка кэшей)…');
   copyTree(join(ROOT, 'tts', 'ov.venv'), join(PAYLOAD, 'tts', 'ov.venv'), [
     'Lib/site-packages/torch/include',
-    'Lib/site-packages/torch/testing',
     '.lock', '.gitignore', 'CACHEDIR.TAG',
     (rel) => /(^|\/)\.git(\/|$)/.test(rel),
   ]);
-
-  // --- модели OmniVoice + Whisper ---
-  for (const m of ['k2-fsa__OmniVoice', 'openai__whisper-large-v3-turbo']) {
-    log('копирую модель ' + m + '…');
-    copyTree(join(ROOT, 'tts', 'models', m), join(PAYLOAD, 'tts', 'models', m));
-  }
 
   // --- синтетические голоса ---
   log('копирую голоса…');
@@ -208,7 +203,8 @@ run(CSC, ['/nologo', '/target:winexe', '/optimize+', '/win32icon:' + icon,
 log('сжимаю payload в 7z (LZMA2, это может занять несколько минут)…');
 const entries = readdirSync(PAYLOAD);
 const t0 = Date.now();
-run(SEVEN, ['a', '-t7z', '-m0=lzma2', '-mx=7', '-md=64m', '-mfb=64', '-ms=on', '-mmt=on', '-bso0', '-bsp0', ARCHIVE, ...entries], { cwd: PAYLOAD, quiet: true });
+// умеренные словарь и потоки: сжатие идёт и на машине, где часть ОЗУ занята другими программами
+run(SEVEN, ['a', '-t7z', '-m0=lzma2', '-mx=7', '-md=16m', '-mfb=48', '-ms=on', '-mmt=3', '-bso0', '-bsp0', ARCHIVE, ...entries], { cwd: PAYLOAD, quiet: true });
 log(`архив готов: ${(statSync(ARCHIVE).size / 1024 / 1024 / 1024).toFixed(2)} ГБ за ${Math.round((Date.now() - t0) / 1000)} с`);
 
 // ---------- 4. склейка stub + 7z ----------

@@ -3,6 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Установка ЕГЭ-репетитора")]
@@ -38,6 +39,7 @@ namespace EgeTutorSetup
         private readonly CheckBox chkDesktop = new CheckBox();
         private readonly CheckBox chkStart = new CheckBox();
         private readonly CheckBox chkRun = new CheckBox();
+        private readonly CheckBox chkModels = new CheckBox();
         private readonly ProgressBar progress = new ProgressBar();
         private readonly Label lblStatus = new Label();
         private readonly Label lblSpace = new Label();
@@ -67,7 +69,7 @@ namespace EgeTutorSetup
             Text = AppTitle + " — установка";
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Color.FromArgb(247, 248, 251);
-            ClientSize = new Size(640, 470);
+            ClientSize = new Size(640, 506);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -80,64 +82,69 @@ namespace EgeTutorSetup
             lblTitle.Location = new Point(24, 18);
 
             lblAbout.Text = "Локальный голосовой репетитор для подготовки к ЕГЭ: профильная математика, информатика и русский язык.\r\n\r\n" +
-                "Устанавливаются все компоненты: приложение, Node.js, Python-окружение, нейро-TTS OmniVoice, распознавание речи Whisper, модели и синтетические голоса. Интернет во время установки не нужен.";
+                "Устанавливаются приложение, Node.js, Python-окружение, нейро-TTS OmniVoice и распознавание речи Whisper. Веса моделей (~4,7 ГБ) скачиваются при установке, если включена галочка ниже (нужен интернет).";
             lblAbout.Location = new Point(26, 62);
-            lblAbout.Size = new Size(588, 72);
+            lblAbout.Size = new Size(588, 80);
 
             lblDir.Text = "Папка установки:";
-            lblDir.Location = new Point(26, 146);
+            lblDir.Location = new Point(26, 160);
             lblDir.AutoSize = true;
 
-            txtDir.Location = new Point(26, 168);
+            txtDir.Location = new Point(26, 182);
             txtDir.Size = new Size(480, 26);
 
             btnBrowse.Text = "Обзор…";
-            btnBrowse.Location = new Point(514, 166);
+            btnBrowse.Location = new Point(514, 180);
             btnBrowse.Size = new Size(100, 29);
             btnBrowse.Click += delegate { BrowseFolder(); };
 
-            lblSpace.Location = new Point(26, 200);
+            lblSpace.Location = new Point(26, 214);
             lblSpace.Size = new Size(588, 34);
             lblSpace.ForeColor = Color.FromArgb(70, 80, 100);
 
             chkDesktop.Text = "Создать ярлык на рабочем столе";
             chkDesktop.Checked = true;
             chkDesktop.AutoSize = true;
-            chkDesktop.Location = new Point(26, 242);
+            chkDesktop.Location = new Point(26, 254);
 
             chkStart.Text = "Создать ярлык в меню «Пуск» (и ярлык удаления)";
             chkStart.Checked = true;
             chkStart.AutoSize = true;
-            chkStart.Location = new Point(26, 268);
+            chkStart.Location = new Point(26, 280);
 
             chkRun.Text = "Запустить «ЕГЭ-репетитор» после установки";
             chkRun.Checked = true;
             chkRun.AutoSize = true;
-            chkRun.Location = new Point(26, 294);
+            chkRun.Location = new Point(26, 306);
+
+            chkModels.Text = "Скачать модели OmniVoice и Whisper (~4,7 ГБ, нужен интернет)";
+            chkModels.Checked = true;
+            chkModels.AutoSize = true;
+            chkModels.Location = new Point(26, 332);
 
             Label lblKeyNote = new Label();
             lblKeyNote.Text = "API-ключи LLM не входят в установщик. После первого запуска нажми «🔑 Ключи» в шапке приложения (или укажи ключи в конфиге OpenCode) — без ключа репетитор не отвечает.";
-            lblKeyNote.Location = new Point(26, 326);
+            lblKeyNote.Location = new Point(26, 362);
             lblKeyNote.Size = new Size(588, 36);
             lblKeyNote.ForeColor = Color.FromArgb(100, 110, 130);
 
-            progress.Location = new Point(26, 370);
+            progress.Location = new Point(26, 408);
             progress.Size = new Size(588, 18);
             progress.Minimum = 0;
             progress.Maximum = 100;
 
             lblStatus.Text = "Готов к установке.";
-            lblStatus.Location = new Point(26, 392);
+            lblStatus.Location = new Point(26, 430);
             lblStatus.Size = new Size(588, 24);
             lblStatus.ForeColor = Color.FromArgb(40, 50, 70);
 
             btnInstall.Text = "Установить";
-            btnInstall.Location = new Point(414, 424);
+            btnInstall.Location = new Point(414, 462);
             btnInstall.Size = new Size(100, 32);
             btnInstall.Click += delegate { StartInstall(); };
 
             btnCancel.Text = "Отмена";
-            btnCancel.Location = new Point(520, 424);
+            btnCancel.Location = new Point(520, 462);
             btnCancel.Size = new Size(94, 32);
             btnCancel.Click += delegate
             {
@@ -145,7 +152,7 @@ namespace EgeTutorSetup
                 Close();
             };
 
-            Controls.AddRange(new Control[] { lblTitle, lblAbout, lblDir, txtDir, btnBrowse, lblSpace, chkDesktop, chkStart, chkRun, lblKeyNote, progress, lblStatus, btnInstall, btnCancel });
+            Controls.AddRange(new Control[] { lblTitle, lblAbout, lblDir, txtDir, btnBrowse, lblSpace, chkDesktop, chkStart, chkRun, chkModels, lblKeyNote, progress, lblStatus, btnInstall, btnCancel });
             AcceptButton = btnInstall;
             CancelButton = btnCancel;
 
@@ -161,6 +168,7 @@ namespace EgeTutorSetup
                 else if (a == "--no-run") chkRun.Checked = false;
                 else if (a == "--no-desktop") chkDesktop.Checked = false;
                 else if (a == "--no-startmenu") chkStart.Checked = false;
+                else if (a == "--no-models") chkModels.Checked = false;
             }
             if (!string.IsNullOrEmpty(optDir)) txtDir.Text = optDir;
             if (silent)
@@ -247,6 +255,7 @@ namespace EgeTutorSetup
             chkDesktop.Enabled = !value;
             chkStart.Enabled = !value;
             chkRun.Enabled = !value;
+            chkModels.Enabled = !value;
             btnInstall.Enabled = !value;
             btnCancel.Enabled = !value;
         }
@@ -306,7 +315,7 @@ namespace EgeTutorSetup
             lblStatus.Text = "Распаковка файлов…";
             tempDir = Path.Combine(Path.GetTempPath(), "ege-setup-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
-            worker.RunWorkerAsync(dir);
+            worker.RunWorkerAsync(new string[] { dir, chkModels.Checked ? "1" : "0" });
         }
 
         private static string EncodePs(string script)
@@ -336,7 +345,9 @@ namespace EgeTutorSetup
 
         private void WorkerDoWork(object sender, System.ComponentModel.DoWorkEventArgs e)
         {
-            string dir = (string)e.Argument;
+            string[] a = e.Argument as string[];
+            string dir = a[0];
+            bool wantModels = a.Length > 1 && a[1] == "1";
             try
             {
                 string sevenZip = Path.Combine(tempDir, "7z.exe");
@@ -380,7 +391,7 @@ namespace EgeTutorSetup
                                 if (pct != lastPct)
                                 {
                                     lastPct = pct;
-                                    worker.ReportProgress(pct, "Распаковка файлов… " + pct + "%");
+                                    worker.ReportProgress((int)(pct * 0.45), "Распаковка файлов… " + pct + "%");
                                 }
                                 break;
                             }
@@ -394,12 +405,99 @@ namespace EgeTutorSetup
                         return;
                     }
                 }
+                worker.ReportProgress(45, "Распаковка завершена.");
+                if (wantModels)
+                {
+                    DownloadModels(dir, worker);
+                }
+                else
+                {
+                    worker.ReportProgress(100, "Модели не выбраны — приложение установится без нейро-TTS (доставить позже: setup_models.bat).");
+                }
                 e.Result = new string[] { "ok", dir };
             }
             catch (Exception ex)
             {
                 e.Result = new string[] { "error", ex.Message };
             }
+        }
+
+        private void DownloadModels(string dir, System.ComponentModel.BackgroundWorker bg)
+        {
+            string py = Path.Combine(dir, "runtime", "python", "python.exe");
+            string fetch = Path.Combine(dir, "tts", "fetch.py");
+            string modelsDir = Path.Combine(dir, "tts", "models");
+            string omniDir = Path.Combine(modelsDir, "k2-fsa__OmniVoice");
+            string whisDir = Path.Combine(modelsDir, "openai__whisper-large-v3-turbo");
+            string omni = Path.Combine(omniDir, "model.safetensors");
+            string omniTok = Path.Combine(omniDir, "audio_tokenizer", "model.safetensors");
+            string whis = Path.Combine(whisDir, "model.safetensors");
+            bool haveOmni = File.Exists(omni) && new FileInfo(omni).Length > 1000000000L && File.Exists(omniTok) && new FileInfo(omniTok).Length > 100000000L;
+            bool haveWhis = File.Exists(whis) && new FileInfo(whis).Length > 1000000000L;
+            if (haveOmni && haveWhis)
+            {
+                bg.ReportProgress(100, "Модели уже установлены.");
+                return;
+            }
+            if (!File.Exists(py) || !File.Exists(fetch)) throw new Exception("в установке нет runtime\\python или tts\\fetch.py");
+            bg.ReportProgress(46, "Скачивание моделей OmniVoice и Whisper (~4,7 ГБ)…");
+            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(py);
+            psi.Arguments = "\"" + fetch + "\" k2-fsa/OmniVoice openai/whisper-large-v3-turbo --dest \"" + modelsDir + "\" --workers 24 --chunk 4";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.WorkingDirectory = dir;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+            psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+            psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+            StringBuilder errOut = new StringBuilder();
+            using (System.Diagnostics.Process p = new System.Diagnostics.Process())
+            {
+                p.StartInfo = psi;
+                p.ErrorDataReceived += delegate(object s, System.Diagnostics.DataReceivedEventArgs ev) { if (ev.Data != null) errOut.AppendLine(ev.Data); };
+                p.Start();
+                p.BeginErrorReadLine();
+                char[] buf = new char[4096];
+                string tail = "";
+                string repo = "";
+                int lastPct = -1;
+                while (!p.StandardOutput.EndOfStream)
+                {
+                    int n = p.StandardOutput.Read(buf, 0, buf.Length);
+                    if (n <= 0) break;
+                    tail += new string(buf, 0, n);
+                    if (tail.Length > 16384) tail = tail.Substring(tail.Length - 4096);
+                    int eq = tail.LastIndexOf("== ", StringComparison.Ordinal);
+                    if (eq >= 0)
+                    {
+                        int lineEnd = tail.IndexOf('\n', eq);
+                        string line = lineEnd > eq ? tail.Substring(eq + 3, lineEnd - eq - 3) : tail.Substring(eq + 3);
+                        int arrow = line.IndexOf(" ->", StringComparison.Ordinal);
+                        if (arrow > 0) line = line.Substring(0, arrow);
+                        line = line.Trim();
+                        if (line.Length > 0 && line.Length < 80) repo = line;
+                    }
+                    MatchCollection ms = Regex.Matches(tail, @"(\d{1,3})\.\d%\s+(\d+)/(\d+) MB");
+                    if (ms.Count > 0)
+                    {
+                        Match m = ms[ms.Count - 1];
+                        int pct;
+                        if (int.TryParse(m.Groups[1].Value, out pct) && pct != lastPct)
+                        {
+                            lastPct = pct;
+                            int overall = 45 + (int)(pct * 0.55);
+                            bg.ReportProgress(overall, "Скачивание моделей" + (repo != "" ? " (" + repo + ")" : "") + "… " + pct + "% · " + m.Groups[2].Value + " / " + m.Groups[3].Value + " МБ");
+                        }
+                    }
+                }
+                p.WaitForExit();
+                if (p.ExitCode != 0) throw new Exception("загрузчик моделей завершился с кодом " + p.ExitCode + " " + errOut.ToString().Trim());
+            }
+            haveOmni = File.Exists(omni) && new FileInfo(omni).Length > 1000000000L && File.Exists(omniTok) && new FileInfo(omniTok).Length > 100000000L;
+            haveWhis = File.Exists(whis) && new FileInfo(whis).Length > 1000000000L;
+            if (!haveOmni || !haveWhis) throw new Exception("модели скачаны не полностью — проверь интернет и повтори установку (уже скачанное сохранится)");
+            bg.ReportProgress(100, "Модели OmniVoice и Whisper скачаны.");
         }
 
         private static void ExtractResource(string name, string path)
@@ -451,7 +549,8 @@ namespace EgeTutorSetup
                 bool run = chkRun.Checked;
                 MessageBox.Show(this, "«ЕГЭ-репетитор» установлен в:\r\n" + dir + "\r\n\r\n" +
                     "Первый запуск занимает ~1 минуту (загружаются нейро-TTS и Whisper).\r\n" +
-                    "Если модели не настроены — нажми «🔑 Ключи» в шапке приложения и вставь API-ключ.",
+                    "Если модели не скачивались, их можно доставить позже: setup_models.bat.\r\n" +
+                    "Если модели LLM не настроены — нажми «🔑 Ключи» в шапке приложения и вставь API-ключ.",
                     AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 if (run)
                 {

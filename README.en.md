@@ -173,8 +173,10 @@ filled in, the answer is graded by AI; otherwise it is checked automatically.
 
 ## Requirements
 
-- **Ready installer (one exe):** Windows 10/11 x64, ~8.5 GB of disk space, no Node.js or
-  Python needed — everything is bundled. No internet connection is required to install.
+- **Ready installer (one exe, ~1.7 GB):** Windows 10/11 x64, ~8.5 GB of disk space; no
+  Node.js or Python needed — everything is bundled. The installer needs internet to
+  download the OmniVoice and Whisper model weights (~4.7 GB); you can untick the box and
+  fetch them later with `setup_models.bat`.
 - **NVIDIA GPU with ~6 GB VRAM** — for local voice and speech recognition. Without it the
   app still works: browser voice and browser speech recognition are used instead.
 - **An API key for at least one LLM provider** (see «Provider keys»). Keys are not bundled
@@ -186,31 +188,38 @@ filled in, the answer is graded by AI; otherwise it is checked automatically.
 
 ### Ready installer (everything in one exe)
 
-Run `EGE-Tutor-Setup.exe` → choose a folder → «Установить». The installer unpacks
-everything needed into the chosen folder: the app, Node.js, the Python environment,
-OmniVoice neural TTS, Whisper speech recognition, models and synthetic voices
-(~8.5 GB on disk). It creates desktop and Start menu shortcuts and registers
-«Удалить ЕГЭ-репетитор» in Apps & Features. The default folder is
+Run `EGE-Tutor-Setup.exe` (~1.7 GB) → choose a folder → «Установить». The installer
+unpacks the app, Node.js, the Python environment, OmniVoice neural TTS, Whisper speech
+recognition and synthetic voices into the chosen folder; with the «Скачать модели» box
+ticked (default) it also downloads the OmniVoice and Whisper weights (~4.7 GB) — about
+8.5 GB on disk in total. Internet is only needed for that download; untick the box and
+run `setup_models.bat` later if you prefer. It creates desktop and Start menu shortcuts
+and registers «Удалить ЕГЭ-репетитор» in Apps & Features. The default folder is
 `%LOCALAPPDATA%\Programs\EGE-Tutor` (no administrator rights required); any other folder
-can be selected. Installing over an existing copy keeps personal data in `data/`.
+can be selected. Installing over an existing copy keeps personal data in `data/` and does
+not re-download models that are already present.
 
 The first launch takes ~1 minute (OmniVoice and Whisper load). LLM API keys are not
 included: click **«🔑 Ключи»** in the app header and paste a provider key. The program can
 be removed via Apps & Features or the «Удалить ЕГЭ-репетитор» shortcut — the uninstaller
 can either keep the `data` folder or delete everything.
 
+Why the models are not inside the exe: Windows refuses to start executables larger than
+4 GB (verified: a 4.1 GB PE file does not launch), while the compressed OmniVoice +
+Whisper weights exceed 4 GB. So the exe contains everything except the weights, and the
+installer downloads them.
+
 Build the installer from source (requires Node.js, 7-Zip and .NET Framework 4.x/csc):
 
 ```powershell
-node installer/build-installer.mjs          # → dist/EGE-Tutor-Setup.exe (full, ~5–6 GB)
+node installer/build-installer.mjs          # → dist/EGE-Tutor-Setup.exe (full, ~1.7 GB)
 node installer/build-installer.mjs --tiny   # quick test installer without TTS
 ```
 
 Inside is a small WinForms stub (folder picker, progress bar, shortcuts, uninstall
-registry entry) with a 7z archive appended to it. The installer includes the OmniVoice
-and Whisper models; the optional Qwen3-TTS models (second engine and voice generator) and
-`tts/.venv` are not included — install them manually via `setup_tts.bat` if needed.
-`dist/` is not committed to the repository.
+registry entry) with a 7z archive appended to it. The optional Qwen3-TTS models (second
+engine and voice generator) and `tts/.venv` are not included — install them manually via
+`setup_tts.bat` if needed. `dist/` is not committed to the repository.
 
 ### From source
 
@@ -597,6 +606,7 @@ your thumb.
 - `tts/make_voices.py` — synthetic voices via Qwen3-TTS-VoiceDesign.
 - `tts/voice_texts.md` — sample phrases for recording your voice.
 - `installer/build-installer.mjs` — builds the offline one-exe installer (staging, csc, 7z, concatenation).
+- `setup_models.bat` — downloads the OmniVoice and Whisper models if the installer was run without the «Скачать модели» box.
 - `installer/installer.cs` — installer stub exe (folder picker, progress, shortcuts, registry, venv retargeting).
 - `installer/uninstaller.cs` — uninstaller (keep `data` or delete everything).
 - `data/sessions/` — saved dialogs (created automatically).
