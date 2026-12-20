@@ -188,6 +188,8 @@ filled in, the answer is graded by AI; otherwise it is checked automatically.
 
 ### Ready installer (everything in one exe)
 
+Download: [GitHub Releases — v0.1.0](https://github.com/WAITEA-SYSY/ege-tutor/releases/tag/v0.1.0) (`EGE-Tutor-Setup.exe`, ~1.7 GB).
+
 Run `EGE-Tutor-Setup.exe` (~1.7 GB) → choose a folder → «Установить». The installer
 unpacks the app, Node.js, the Python environment, OmniVoice neural TTS, Whisper speech
 recognition and synthetic voices into the chosen folder; with the «Скачать модели» box

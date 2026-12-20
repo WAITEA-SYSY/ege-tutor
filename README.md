@@ -183,6 +183,8 @@
 
 ### Готовый установщик (всё в одном exe)
 
+Скачать: [GitHub Releases — v0.1.0](https://github.com/WAITEA-SYSY/ege-tutor/releases/tag/v0.1.0) (`EGE-Tutor-Setup.exe`, ~1,7 ГБ).
+
 Запусти `EGE-Tutor-Setup.exe` (~1,7 ГБ) → выбери папку → «Установить». Установщик
 кладёт в выбранную папку приложение, Node.js, Python-окружение, нейро-TTS OmniVoice,
 распознавание Whisper и синтетические голоса; если включена галочка «Скачать модели»
