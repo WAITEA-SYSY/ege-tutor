@@ -32,9 +32,22 @@ you choose.
 - **🧑‍🏫 Three tutor personas.** 🎓 Neutral (calm mentor), 💢 Tsundere (sharp-tongued
   but caring; rhymes and teases) and 🥋 Sensei (strict, demands tidy solutions). Each
   persona has its own system prompt and voice.
-- **📚 Three subjects and a starter bank of 61 tasks.** Profile maths (19), computer
-  science (17), Russian (25). Tasks include reference answers, solutions and ФИПИ
+- **📚 Three subjects and a bank of 71 tasks.** Profile maths (23), computer
+  science (20), Russian (28). Tasks include reference answers, solutions and ФИПИ
   grading criteria — the tutor sees them but never gives the answer away.
+- **🎯 Mock exam (Пробник) on a timer.** Pick a subject, number of tasks and time;
+  solve without hints. Short answers are checked automatically, extended solutions are
+  graded by AI against ФИПИ criteria. At the end you get a score, a per-task review
+  and the result is written to the profile.
+- **🔁 Mistake revision.** Incorrectly solved tasks come back after 1, 3, 7 and 21 days
+  of successful reviews until the topic sticks. The **Прогресс** panel has a
+  «Повторить сегодня» block, and «Дай задачу» first picks overdue and unattempted tasks.
+- **📷 Photo solution check.** The **«Проверить»** button in the task bar sends a photo
+  of a handwritten solution to a vision model, which checks it against the reference
+  and ФИПИ criteria and shows the score, what went well and where the mistake is.
+- **♾ Variant generator and custom tasks.** Parametric maths (№1, 3, 5, 7) and computer
+  science (№1, 4) tasks are generated with exact answers and can be mixed into the mock
+  exam for endless practice. You can add your own task to the bank with the «+» button.
 - **📐 Exact SVG diagrams, not AI-generated pictures.** For geometry the model sends
   a figure description (points, segments, circles, arcs, right angles, tick marks,
   labels) and the app computes the scale and renders a clean SVG.
@@ -46,7 +59,8 @@ you choose.
   reads the statement and confirms what it understood before guiding the solution.
 - **🧠 A tutor, not an answer key.** Each subject has its own prompt: one step per
   turn, a question at the end, an explanation of the exact mistake rather than just
-  «wrong».
+  «wrong». When the student solves correctly, the tutor briefly confirms it and moves
+  on instead of asking to explain the solution over and over.
 - **🔄 Reliable model fallback.** Models are listed in `providers.json`; if the chosen
   one is down (429/503/timeout), the server switches to the next live model and says
   so in chat. Answers cut off mid-sentence are detected and re-requested.
@@ -62,8 +76,10 @@ you choose.
 | Main screen: chat, task bank and task bar | Diagram in the tutor's answer |
 |---|---|
 | ![Chat](docs/screenshots/chat.png) | ![Diagram](docs/screenshots/figure.png) |
-| **Voice dialogue mode: speak — I listen and answer by voice** | **Student progress: weak topics and what to work on** |
-| ![Dialogue](docs/screenshots/dialogue.png) | ![Progress](docs/screenshots/progress.png) |
+| **Voice dialogue mode: speak — I listen and answer by voice** | **Student progress: revision queue and weak topics** |
+| ![Dialogue](docs/screenshots/dialogue.png) | ![Progress](docs/screenshots/review.png) |
+| **Mock exam on a timer** | **Checking a handwritten solution from a photo** |
+| ![Mock exam](docs/screenshots/exam.png) | ![Photo check](docs/screenshots/photo-check.png) |
 
 <p align="center">
   <img src="docs/screenshots/mobile.png" width="260" alt="Mobile view" />
@@ -73,6 +89,48 @@ you choose.
 
 *Screenshots show demo dialogs and statistics prepared for this README; no real student
 data is included.*
+
+## Mock exam, revision and photo check
+
+**🎯 Mock exam.** The sidebar button opens a setup screen: subject, number of tasks
+(5 / 10 / 15 / all), time and a «add generated variants» checkbox. No hints during the
+exam: type an answer, skip a task or go back; the countdown timer is always visible.
+On finish (or when time runs out):
+
+- short answers are compared with the reference after normalisation: `0,4` = `0.4`,
+  extra spaces, case, `Ответ:`, `x = `, plus the task's `accept` field (allowed variants);
+- tasks with criteria (math 13, 15, 18, 19, essay 27 and custom tasks with criteria) are
+  graded by the methodologist model against the reference and ФИПИ criteria;
+- the result is shown task by task (correct, mistake, right answer) and goes into the
+  profile; wrong tasks enter the revision queue. The **«Разобрать с репетитором»**
+  button moves a task into the chat.
+
+**🔁 Mistake revision.** A wrong or partial answer schedules the task for the next day.
+A successful review increases the interval: 1 → 3 → 7 → 21 days; after four successful
+reviews the task is considered mastered, and a new mistake restarts the cycle. The
+sidebar shows **«🔁 Повторить · N»**, and the **Прогресс** panel has a «Повторить
+сегодня» block with a «Решить» button for every task. The «Дай задачу» recommendation
+also picks a concrete bank task: overdue first, then unattempted, then the weakest.
+
+**📷 Photo solution check.** Select a bank task (the task bar at the bottom) and click
+**«📷 Проверить»** — a file/camera picker opens. The photo is downscaled to 1400 px and
+sent to a vision model together with the statement, reference and criteria. The reply is
+JSON: verdict, percentage, strengths, errors, what to improve and (when criteria exist)
+a per-criterion breakdown. The check card stays in the dialog, the attempt goes to the
+profile.
+
+**♾ Variant generator.** `lib/generator.mjs` computes parametrised tasks with formulas,
+so the answer is always exact: maths — right triangle and inradius (№1), coin
+probability (№3), linear equation (№5), derivative at a point (№7); computer science —
+ones in binary (№1), bitmap image size in bytes (№4). In the mock exam variants are
+mixed into the bank set (up to half of the set). Russian has no generator — it uses the
+bank and custom tasks.
+
+**Custom tasks.** The «+» button next to «Банк задач» opens a form: number, topic,
+statement (may contain `$...$` formulas), answer, extra accepted answers, solution,
+criteria and an optional JSON figure. Tasks are stored in `data/custom-bank.json` (not
+committed) and immediately appear in the bank, mock exam and revision. If criteria are
+filled in, the answer is graded by AI; otherwise it is checked automatically.
 
 ## Implementation highlights
 
@@ -99,6 +157,19 @@ data is included.*
 - **Optional stress marks.** U+0301 stress marks are stripped before synthesis;
   the stress-marker tool (`OV_STRESS=1`) is off by default — in testing it more often
   hurt ASR («уравнение» → «уровнение»).
+- **Answer checking without false positives.** Short answers are compared after
+  normalisation (`0,4` = `0.4`, case, spaces, `Ответ:`, `x = `) and the `accept` variants
+  are honoured; extended tasks are graded by the model against criteria rather than by
+  string comparison.
+- **Revision based on the forgetting curve.** A mistake schedules the task for tomorrow;
+  successful reviews push it out (1 → 3 → 7 → 21 days) and then mark it mastered; a new
+  mistake resets that task's progress. The queue lives in `data/profile.json`.
+- **Generator with exact answers.** Variant templates compute parameters and the answer
+  with formulas (`lib/generator.mjs`), so the mock exam never contains a wrong key;
+  geometry variants reuse the same SVG figure renderer.
+- **Photo check against criteria.** `/api/solution` sends the photo only to
+  vision-capable models (with fallback), requests strict JSON with criteria and updates
+  the profile and revision queue; if the photo is unreadable the model must say so.
 
 ## Requirements
 
@@ -325,16 +396,23 @@ held with.
 
 ## Task banks and diagrams
 
-**Task banks.** 61 tasks in `banks/`:
+**Task banks.** 71 tasks in `banks/`:
 
-- `math.json` — 19 tasks (№1–19, including 13, 15, 16, 18, 19 with ФИПИ criteria);
-- `inf.json` — 17 tasks (number systems, logic, algorithms, networks, game theory);
-- `russian.json` — 25 tasks (stress, paronyms, spelling, punctuation, essay 27 with criteria).
+- `math.json` — 23 tasks (№1–19, including 13, 15, 16, 18, 19 with ФИПИ criteria);
+- `inf.json` — 20 tasks (number systems, logic, algorithms, networks, game theory);
+- `russian.json` — 28 tasks (stress, paronyms, spelling, punctuation, essay 27 with criteria).
 
 Clicking a task starts a new dialog with the task attached to the context. The model
 sees the statement, reference answer, solution and criteria, but is forbidden to give the
 answer — only to guide step by step. The statement stays in the bar above the input and
-can be removed with ×.
+can be removed with ×. Tasks with ambiguous text answers have an `accept` field listing
+allowed variants for automatic checking (e.g. «проницательный» or «тонкий»).
+
+**Generator and custom tasks.** Besides the bank there is a parametrised variant
+generator (`lib/generator.mjs`, `POST /api/generate`) and adding your own tasks via the
+«+» button next to «Банк задач» (`POST /api/bank/tasks`, stored in
+`data/custom-bank.json`). Custom task fields: number, topic, statement, answer, `accept`,
+solution, criteria and optional `figure` in the same format as the `figure` block.
 
 **Diagrams.** For geometry the tutor draws the scheme itself — not an AI image, but a
 precise SVG built by the app. The model sends the figure description, the app computes
@@ -448,17 +526,23 @@ your thumb.
 | POST | `/api/sessions` | save a session |
 | GET/DELETE | `/api/sessions/:id` | load / delete |
 | POST | `/api/chat` | SSE stream `{messages, modelId, subject, taskId}` |
-| GET | `/api/profile` | student statistics: topics, errors, weak spots, recommendations |
+| GET | `/api/profile` | student statistics: topics, errors, weak spots, recommendations + `reviews` (revision queue) |
 | DELETE | `/api/profile` | reset statistics |
 | POST | `/api/assess` | grade an attempt `{subject, taskId, messages, modelId?}` → updates profile |
+| POST | `/api/exam` | grade a mock exam `{subject, items:[{taskId, answer}]}` → results, profile, revision |
+| POST | `/api/solution` | check a handwritten solution from a photo `{subject, taskId, image}` (vision model) |
+| POST | `/api/generate` | generate variants `{subject, count}` (math / inf) |
+| POST | `/api/bank/tasks` | add a custom task to the bank (saved to `data/custom-bank.json`) |
 | GET/POST | `/api/tts/health`, `/api/tts` | local neural TTS |
 | POST | `/api/tts/reload` | re-read voices (after `add_voice.py`) |
 | GET/POST | `/api/asr/health`, `/api/asr` | local speech recognition |
 
 ## Files
 
-- `server.mjs` — server: static files, banks, sessions, chat with fallback, profile, `/api/assess`.
-- `lib/analyze.mjs` — pure student analytics (no fs/network): scores, summary, recommendations, task selection, JSON extraction.
+- `server.mjs` — server: static files, banks, sessions, chat with fallback, profile, `/api/assess`, `/api/exam`, `/api/solution`, `/api/generate`, custom tasks.
+- `lib/analyze.mjs` — pure student analytics (no fs/network): scores, summary, recommendations, answer checking (`normalizeAnswer`/`answersMatch`), revision queue, task selection, JSON extraction.
+- `lib/generator.mjs` — parametrised variant generator with exact answers (maths, computer science).
+- `lib/tasks.mjs` — validation and merging of custom tasks from `data/custom-bank.json`.
 - `launcher/launcher.mjs` — starts the server and the app window.
 - `launcher/start.vbs` — launch without a console window (from the shortcut).
 - `launcher/install-shortcut.ps1` — creates desktop and Start menu shortcuts.
@@ -478,7 +562,8 @@ your thumb.
 - `tts/voice_texts.md` — sample phrases for recording your voice.
 - `data/sessions/` — saved dialogs (created automatically).
 - `data/tts/voices/` — voice references (created automatically, not committed).
-- `data/profile.json` — accumulated student statistics.
+- `data/profile.json` — accumulated student statistics and revision queue.
+- `data/custom-bank.json` — custom tasks added through the UI (created automatically, not committed).
 - `data/server.log` — app startup and chat log.
 
 ## Tests
@@ -487,7 +572,7 @@ your thumb.
 npm test        # = node --test, Node 20+ built-in runner, no dependencies
 ```
 
-`test/` (28 tests) covers the most fragile parts:
+`test/` (35 tests) covers the most fragile parts:
 
 - `figure.test.mjs` — diagram rendering (`public/figure.js`): triangles, right angle,
   dashed lines, circles, arcs, tick marks, hidden labels, y-up coordinates, HTML
@@ -498,6 +583,9 @@ npm test        # = node --test, Node 20+ built-in runner, no dependencies
 - `analyze.test.mjs` — analytics (`lib/analyze.mjs`): 0.65/0.35 score smoothing,
   weak/mid/strong levels, recommendations, note/history limits, bank task selection,
   JSON extraction from model replies;
+- `features.test.mjs` — answer normalisation and matching (`0,4` = `0.4`, `accept`),
+  revision schedule (1 → 3 → 7 → 21 days), topic task selection, variant generator
+  (answers match the formulas), custom task validation and merging;
 - `banks.test.mjs` — validates all banks: required fields, unique ids, diagrams render
   and reference existing points.
 
@@ -514,11 +602,15 @@ npm test        # = node --test, Node 20+ built-in runner, no dependencies
   app falls back to browser voice and browser speech recognition.
 - **Phone microphone** over `http://<LAN-IP>:7777` is blocked by browsers: microphone
   access requires `localhost` or HTTPS.
-- **Task bank** is a starter set (61 tasks), not the full ФИПИ bank. Add tasks by editing
-  `banks/<subject>.json` and calling `/api/reload`.
+- **Task bank** is a starter set (71 tasks), not the full ФИПИ bank. Add tasks via «+»
+  next to the bank (custom tasks) or manually in `banks/<subject>.json` followed by
+  `/api/reload`. The variant generator covers only some numbers (maths 1, 3, 5, 7;
+  computer science 1, 4).
+- **Photo checks and extended answers** depend on the vision/LLM model: handwriting may
+  be recognised imperfectly, and free providers have rate limits.
 - **Free LLM providers** are rate-limited and may cut responses — the client detects and
   retries them, but a paid key is more reliable.
-- **This is a hobby project:** there are automated tests (`npm test`, 28 of them), but no
+- **This is a hobby project:** there are automated tests (`npm test`, 35 of them), but no
   CI; the whole UI is one `public/index.html` with no build step.
 
 ## Licenses and restrictions

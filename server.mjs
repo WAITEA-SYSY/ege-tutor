@@ -8,7 +8,9 @@ import { readFileSync, existsSync, readdirSync, writeFileSync, mkdirSync, unlink
 import { homedir } from 'node:os';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_NOTES, emptyProfile, levelOf, applyAssessment, profileSummary, pickBankTask, extractJson } from './lib/analyze.mjs';
+import { MAX_NOTES, emptyProfile, levelOf, applyAssessment, profileSummary, pickBankTask, extractJson, dueReviews, answersMatch, pickTaskForTopic } from './lib/analyze.mjs';
+import { generateTasks } from './lib/generator.mjs';
+import { validateCustomTask, mergeCustomTasks } from './lib/tasks.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 7777);
@@ -34,7 +36,20 @@ function providerFor(id) {
 
 // ---------- банки задач ----------
 const BANKS = {};
+const CUSTOM_BANK_FILE = join(HERE, 'data', 'custom-bank.json');
+function readCustomBanks() {
+  try {
+    if (existsSync(CUSTOM_BANK_FILE)) {
+      const j = JSON.parse(readFileSync(CUSTOM_BANK_FILE, 'utf8').replace(/^\uFEFF/, ''));
+      if (j && typeof j === 'object') return j;
+    }
+  } catch (e) {
+    console.warn(`свои задачи не прочитаны: ${e.message}`);
+  }
+  return {};
+}
 function loadBanks() {
+  for (const k of Object.keys(BANKS)) delete BANKS[k];
   const dir = join(HERE, 'banks');
   if (!existsSync(dir)) return;
   for (const f of readdirSync(dir)) {
@@ -46,6 +61,8 @@ function loadBanks() {
       console.warn(`банк ${f} не прочитан: ${e.message}`);
     }
   }
+  // свои задачи из data/custom-bank.json (в репозиторий не входят)
+  mergeCustomTasks(BANKS, readCustomBanks());
 }
 loadBanks();
 
@@ -134,6 +151,34 @@ function saveProfile() {
   }
 }
 loadProfile();
+
+// профиль + очередь повторения + конкретные задачи к рекомендациям
+function dueReviewEntries() {
+  const now = Date.now();
+  const out = [];
+  for (const r of dueReviews(PROFILE, { now })) {
+    let subject = r.subject;
+    let task = null;
+    for (const subj of Object.keys(BANKS)) {
+      const t = (BANKS[subj].tasks || []).find((x) => x.id === r.taskId);
+      if (t) { task = t; subject = subject || subj; break; }
+    }
+    if (!task) continue; // задача удалена/сгенерированная — пропускаем
+    out.push({ ...r, subject, number: task.number, topic: task.topic, task });
+  }
+  return out;
+}
+
+function buildProfilePayload() {
+  const summary = profileSummary(PROFILE);
+  for (const rec of summary.recs) {
+    const bank = BANKS[rec.subject];
+    if (!bank) continue;
+    const t = pickTaskForTopic(PROFILE, bank.tasks, { subject: rec.subject, topic: rec.topic });
+    if (t) rec.taskId = t.id;
+  }
+  return { summary, reviews: dueReviewEntries() };
+}
 
 // короткая выжимка профиля в системный промпт — репетитор подстраивается под ученика
 function profilePrompt() {
@@ -443,6 +488,68 @@ async function assessDialog({ subject = 'math', taskId = null, messages = [], mo
   throw new Error(lastErr);
 }
 
+// ---------- проверка письменного решения по фото (vision-модель) ----------
+const SOLUTION_SYS =
+  'Ты — эксперт ЕГЭ и методист. Проверяешь письменное решение ученика по фотографии. ' +
+  'Отвечай ТОЛЬКО JSON, без markdown и пояснений вокруг.';
+
+function solutionPrompt({ subject, task, text = '' }) {
+  const taskPart = task
+    ? `ПРЕДМЕТ: ${subject}\nЗАДАНИЕ: №${task.number} ${task.topic}\nУсловие: ${task.statement}\nЭталонный ответ: ${task.answer}\nЭталонное решение: ${String(task.solution).slice(0, 1800)}${task.criteria ? `\nКритерии оценивания: ${task.criteria}` : ''}`
+    : `ПРЕДМЕТ: ${subject}\nЗАДАНИЕ: без привязки к банку`;
+  return `${taskPart}
+
+${text ? `Комментарий ученика: ${String(text).slice(0, 1500)}\n\n` : ''}На фото — письменное решение ученика. Проверь его по шагам${task && task.criteria ? ' и критериям ФИПИ' : ''}.
+
+Верни строго такой JSON:
+{"solved":"yes|partial|no","score":0.0,"topics":["тема"],"errors":[{"type":"короткий тип","detail":"в чём именно"}],"strengths":["что получилось"],"needsWork":["что подтянуть"],"summary":"одна фраза ученику","criteria":[{"name":"критерий","ok":true,"comment":"кратко"}]}
+
+Правила:
+- solved=yes — решение верное и обоснованное; partial — ход верный, но есть ошибки/пробелы или не всё доведено; no — неверно или решения нет.
+- score — 0..1, насколько решение верное и полное.
+- topics — первым укажи тему задания буквально${task ? `: «${task.topic}»` : ''}.
+- type ошибок — из набора: «вычислительная ошибка», «не знает формулу», «неверная логика», «не доводит до конца», «путает условие», «ошибка в ОДЗ», «ошибка в теории вероятностей», «невнимательность», «оформление решения».
+- criteria — если у задания есть критерии, оцени каждый критерий (ok: true/false) и коротко напиши, что верно или что снять; если критериев нет — пустой массив.
+- strengths — 1–3 пункта, что ученик сделал правильно.
+- needsWork — конкретные темы/навыки, что подтянуть.
+- summary — короткий вердикт ученику в одну фразу.
+- Не выдумывай то, чего не видно на фото. Если фото нечитаемо или там нет решения — solved=no, score=0, summary: «Фото нечитаемо — пришли более чёткий снимок».`;
+}
+
+async function checkSolution({ subject = 'math', taskId = null, image, text = '', modelId = null }) {
+  const task = taskId ? (BANKS[subject]?.tasks || []).find((t) => t.id === taskId) : null;
+  const order = [];
+  const wanted = PROVIDERS.find((m) => `${m.provider}/${m.model}` === modelId && m.vision);
+  if (wanted) order.push(wanted);
+  for (const m of PROVIDERS) if (m.vision && m !== wanted) order.push(m);
+  const parts = [
+    { type: 'text', text: solutionPrompt({ subject, task, text }) },
+    { type: 'image_url', image_url: { url: image } },
+  ];
+  let lastErr = 'нет доступных vision-моделей';
+  for (const cand of order) {
+    if (!providerFor(cand.provider)) continue;
+    try {
+      const txt = await askOnce({
+        providerId: cand.provider,
+        model: cand.model,
+        system: SOLUTION_SYS,
+        user: parts,
+        maxTokens: 1400,
+      });
+      const parsed = extractJson(txt);
+      if (!parsed || typeof parsed !== 'object') {
+        lastErr = 'модель вернула не JSON';
+        continue;
+      }
+      return { parsed, label: cand.label, task };
+    } catch (e) {
+      lastErr = e.message;
+    }
+  }
+  throw new Error(lastErr);
+}
+
 // ---------- routes ----------
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -514,13 +621,13 @@ const server = createServer(async (req, res) => {
 
     // ----- профиль ученика -----
     if (path === '/api/profile' && req.method === 'GET') {
-      return json(res, 200, { summary: profileSummary(PROFILE) });
+      return json(res, 200, buildProfilePayload());
     }
 
     if (path === '/api/profile' && req.method === 'DELETE') {
       PROFILE = emptyProfile();
       saveProfile();
-      return json(res, 200, { ok: true, summary: profileSummary(PROFILE) });
+      return json(res, 200, { ok: true, ...buildProfilePayload() });
     }
 
     if (path === '/api/assess' && req.method === 'POST') {
@@ -537,10 +644,130 @@ const server = createServer(async (req, res) => {
         });
         saveProfile();
         console.log(`[assess] ${taskId || 'без задачи'}: solved=${parsed.solved} score=${parsed.score} (${label})`);
-        return json(res, 200, { ok: true, report: parsed, model: label, summary: profileSummary(PROFILE) });
+        const payloadOut = buildProfilePayload();
+        return json(res, 200, { ok: true, report: parsed, model: label, summary: payloadOut.summary, reviews: payloadOut.reviews });
       } catch (e) {
         return json(res, 502, { error: `оценить не удалось: ${String(e.message).slice(0, 200)}` });
       }
+    }
+
+    // ----- проверка письменного решения по фото -----
+    if (path === '/api/solution' && req.method === 'POST') {
+      let payload;
+      try { payload = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
+      const { subject = 'math', taskId = null, image, text = '', modelId = null } = payload;
+      if (!image || !/^data:image\/(png|jpe?g|webp);base64,/i.test(String(image))) {
+        return json(res, 400, { error: 'нужно прикрепить фото решения' });
+      }
+      try {
+        const { parsed, label, task } = await checkSolution({ subject, taskId, image: String(image), text, modelId });
+        applyAssessment(PROFILE, parsed, { subject, taskId: task ? task.id : null, task });
+        saveProfile();
+        console.log(`[check] ${taskId || 'без задачи'}: solved=${parsed.solved} score=${parsed.score} (${label})`);
+        const payloadOut = buildProfilePayload();
+        return json(res, 200, { ok: true, report: parsed, model: label, summary: payloadOut.summary, reviews: payloadOut.reviews });
+      } catch (e) {
+        return json(res, 502, { error: `проверить не удалось: ${String(e.message).slice(0, 200)}` });
+      }
+    }
+
+    // ----- пробник: массовая проверка ответов и обновление профиля -----
+    if (path === '/api/exam' && req.method === 'POST') {
+      let payload;
+      try { payload = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
+      const { subject = 'math', items = [], modelId = null } = payload;
+      if (!Array.isArray(items) || !items.length) return json(res, 400, { error: 'пустой список заданий' });
+      const bankTasks = BANKS[subject]?.tasks || [];
+      const results = [];
+      for (const it of items) {
+        const embedded = it && it.task && typeof it.task === 'object' ? it.task : null;
+        const task = embedded || bankTasks.find((t) => t.id === it.taskId);
+        if (!task || !task.statement) {
+          results.push({ taskId: (it && it.taskId) || null, status: 'error', error: 'задача не найдена' });
+          continue;
+        }
+        const given = String((it && it.answer) ?? '').trim().slice(0, 8000);
+        // сгенерированные вариации не попадают в банк, поэтому profile.tasks для них не ведём
+        const persistTaskId = embedded ? null : (task.id || null);
+        const base = {
+          taskId: persistTaskId,
+          number: task.number,
+          topic: task.topic,
+          statement: task.statement,
+          answer: task.answer,
+          given,
+          criteria: task.criteria || null,
+          detailed: !!task.criteria,
+          task: { ...task, subject },
+        };
+        if (!given) {
+          const parsed = {
+            solved: 'no', score: 0, topics: [task.topic],
+            errors: [{ type: 'не доводит до конца', detail: 'нет ответа' }],
+            strengths: [], needsWork: [`повторить: ${task.topic}`], summary: 'Задание пропущено',
+          };
+          applyAssessment(PROFILE, parsed, { subject, taskId: persistTaskId, task });
+          results.push({ ...base, status: 'no', score: 0, report: parsed });
+          continue;
+        }
+        if (task.criteria) {
+          try {
+            const msgs = [{ role: 'user', content: `Моё решение:\n${given}` }];
+            const { parsed, label } = await assessDialog({ subject, taskId: persistTaskId, messages: msgs, modelId });
+            if (!Array.isArray(parsed.topics) || !parsed.topics.length) parsed.topics = [task.topic];
+            else if (task.topic && parsed.topics[0] !== task.topic) parsed.topics = [task.topic, ...parsed.topics.filter((x) => x !== task.topic)];
+            applyAssessment(PROFILE, parsed, { subject, taskId: persistTaskId, task });
+            results.push({ ...base, status: parsed.solved, score: Number(parsed.score) || 0, report: parsed, model: label });
+          } catch (e) {
+            results.push({ ...base, status: 'unchecked', error: `не удалось проверить развёрнутое решение: ${String(e.message).slice(0, 160)}` });
+          }
+          continue;
+        }
+        const ok = answersMatch(given, task.answer, task.accept || []);
+        const parsed = ok
+          ? { solved: 'yes', score: 1, topics: [task.topic], errors: [], strengths: ['верный ответ'], needsWork: [], summary: 'Верно' }
+          : {
+              solved: 'no', score: 0, topics: [task.topic],
+              errors: [{ type: 'неверный ответ', detail: `получено: ${given.slice(0, 80)}` }],
+              strengths: [], needsWork: [`повторить: ${task.topic}`], summary: 'Неверно',
+            };
+        applyAssessment(PROFILE, parsed, { subject, taskId: persistTaskId, task });
+        results.push({ ...base, status: ok ? 'yes' : 'no', score: ok ? 1 : 0, report: parsed });
+      }
+      saveProfile();
+      console.log(`[exam] ${subject}: ${results.filter((r) => r.status === 'yes').length} верно из ${results.length}`);
+      return json(res, 200, { ok: true, results, ...buildProfilePayload() });
+    }
+
+    // ----- генератор однотипных вариаций -----
+    if (path === '/api/generate' && req.method === 'POST') {
+      let payload;
+      try { payload = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
+      const subject = String(payload.subject || 'math');
+      const tasks = generateTasks(subject, payload.count);
+      return json(res, 200, { ok: true, tasks });
+    }
+
+    // ----- добавление своей задачи в банк (хранится в data/custom-bank.json) -----
+    if (path === '/api/bank/tasks' && req.method === 'POST') {
+      let payload;
+      try { payload = JSON.parse(await readBody(req)); } catch { return json(res, 400, { error: 'bad json' }); }
+      const subject = String(payload.subject || '');
+      if (!BANKS[subject]) return json(res, 400, { error: 'неизвестный предмет' });
+      const existing = new Set(Object.values(BANKS).flatMap((b) => (b.tasks || []).map((t) => t.id)));
+      const v = validateCustomTask(subject, payload, existing);
+      if (!v.ok) return json(res, 400, { error: v.errors.join('; '), errors: v.errors });
+      const custom = readCustomBanks();
+      if (!Array.isArray(custom[subject])) custom[subject] = [];
+      custom[subject].push(v.task);
+      try {
+        mkdirSync(join(HERE, 'data'), { recursive: true });
+        writeFileSync(CUSTOM_BANK_FILE, JSON.stringify(custom, null, 2));
+      } catch (e) {
+        return json(res, 500, { error: 'не удалось сохранить задачу: ' + e.message });
+      }
+      loadBanks();
+      return json(res, 200, { ok: true, task: v.task, count: (BANKS[subject]?.tasks || []).length });
     }
 
     // ----- локальный TTS: OmniVoice на GPU -----

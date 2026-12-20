@@ -171,6 +171,47 @@
   .rec button { white-space: nowrap; }
   .prof-foot { margin-top: 18px; display: flex; justify-content: flex-end; }
   .prof-foot .danger { color: #ffb3b3; border-color: #6b2b2b; }
+
+  /* ---- пробник, свои задачи, проверка решения ---- */
+  #examBack, #taskBack { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 40; }
+  #examBack.open, #taskBack.open { display: block; }
+  #exam, #taskModal { display: none; position: fixed; inset: 0; z-index: 41; place-items: center; padding: 16px; }
+  #exam.open, #taskModal.open { display: grid; }
+  .exam-card, .modal-card { width: min(720px, 100%); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .exam-card { width: min(840px, 100%); max-height: 92vh; }
+  .exam-card h3, .modal-card h3 { margin: 0 0 4px; font-size: 16px; }
+  .exam-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .exam-head h3 { margin: 0; flex: 1; }
+  .exam-timer { font-variant-numeric: tabular-nums; font-weight: 600; padding: 3px 9px; border-radius: 8px; background: #1b2537; border: 1px solid var(--line); white-space: nowrap; }
+  .exam-timer.low { color: #ffb3b3; border-color: #6b2b2b; }
+  .exam-meta { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  .exam-ans { width: 100%; margin-top: 12px; font: inherit; color: var(--txt); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+  textarea.exam-ans { min-height: 110px; resize: vertical; }
+  .exam-row { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  .exam-row .spacer { flex: 1; }
+  .exam-setup { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .exam-setup label { display: flex; gap: 8px; align-items: center; font-size: 14px; flex-wrap: wrap; }
+  .exam-setup select { min-width: 130px; }
+  .exam-dots { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 12px; }
+  .exam-dots i { width: 22px; height: 6px; border-radius: 999px; background: #24304a; }
+  .exam-dots i.done { background: #3f6fbf; }
+  .exam-dots i.cur { background: var(--acc); }
+  .exam-score { display: flex; align-items: center; gap: 14px; margin: 8px 0 4px; flex-wrap: wrap; }
+  .exam-score .big { font-size: 32px; font-weight: 700; color: #8ef0b8; line-height: 1; }
+  .exam-res { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .exam-res-item { border: 1px solid var(--line); background: #141d2e; border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+  .exam-res-item.ok { border-color: #2c5f45; }
+  .exam-res-item.bad { border-color: #6b2b2b; }
+  .exam-res-item small { display: block; color: var(--muted); margin-top: 2px; }
+  .exam-res-item .given { color: #cfe0ff; }
+  .exam-res-item button { margin-top: 6px; padding: 3px 8px; font-size: 12px; }
+  .form-row { margin: 9px 0; }
+  .form-row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .form-row input, .form-row textarea { width: 100%; font: inherit; color: var(--txt); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .form-row textarea { resize: vertical; min-height: 44px; }
+  #reviewBtn { color: #ffd9a0; border-color: #6b4b1f; }
+  .assesscard .ac-crit li.ok { color: #a9e8c2; }
+  .assesscard .ac-crit li.bad { color: #ffb3b3; }
   .muted { color: var(--muted); font-size: 13px; }
   .assesscard { border: 1px solid #2f4370; background: #131c2b; border-radius: 12px; padding: 10px 12px; margin: 8px 0; max-width: 620px; }
   .assesscard .ac-head { font-weight: 600; color: #bcd2ff; font-size: 13px; margin-bottom: 6px; }
@@ -244,9 +285,11 @@
   <aside id="side">
     <section>
       <button id="progressBtn" class="wide-btn" title="Сильные и слабые места ученика">📊 Прогресс и слабые места</button>
+      <button id="reviewBtn" class="wide-btn" hidden title="Задачи, которые пора повторить">🔁 Повторить</button>
+      <button id="examBtn" class="wide-btn" title="Пробник: задания на время, без подсказок">🎯 Пробник</button>
     </section>
     <section>
-      <h3>Банк задач</h3>
+      <div class="sess-head"><h3>Банк задач</h3><button id="addTaskBtn" title="Добавить свою задачу в банк">+</button></div>
       <div id="bankTitle">загрузка…</div>
       <ul class="list" id="tasks"></ul>
     </section>
@@ -263,6 +306,7 @@
   <div class="taskbar" id="taskBar" hidden>
     <div class="txt" id="taskText"></div>
     <div class="tfig" id="taskFig"></div>
+    <button id="checkSolBtn" title="Проверить письменное решение по фото">📷 Проверить</button>
     <button id="assessBtn" title="Оценить, как ученик справился с задачей">🏁 Разбор</button>
     <button id="taskClear" title="Убрать задание">×</button>
   </div>
@@ -292,10 +336,17 @@
 </footer>
 
 <input type="file" id="file" accept="image/*" hidden />
+<input type="file" id="solFile" accept="image/*" hidden />
 <div id="backdrop"></div>
 
 <div id="profBack"></div>
 <div id="prof"><div class="prof-card" id="profBody"></div></div>
+
+<div id="examBack"></div>
+<div id="exam"><div class="exam-card" id="examBody"></div></div>
+
+<div id="taskBack"></div>
+<div id="taskModal"><div class="modal-card" id="taskBody"></div></div>
 
 <script src="/vendor/katex/dist/katex.min.js"></script>
 <script src="/figure.js"></script>
@@ -679,6 +730,7 @@ function resetAttempt() {
 
 function startTask(t) {
   if (streaming) return;
+  if (t && !t.subject) t.subject = subject;
   newDialog();
   switchTask(t);
   sessionTitle = `№${t.number} ${t.topic}`;
@@ -689,22 +741,46 @@ function startTask(t) {
 }
 
 // ---------- оценка попытки и панель прогресса ----------
-function showAssessCard(rep) {
+function solvedLabel(rep) {
+  return rep.solved === 'yes' ? '✅ решено' : rep.solved === 'partial' ? '🟡 частично' : rep.solved === 'unchecked' ? '⚠ не проверено' : '❌ не получилось';
+}
+function assessCardHtml(rep, title = '🏁 Разбор попытки') {
   const score = Math.max(0, Math.min(1, Number(rep.score) || 0));
   const lv = score >= 0.75 ? 'strong' : score >= 0.5 ? 'mid' : 'weak';
-  const label = rep.solved === 'yes' ? '✅ решено' : rep.solved === 'partial' ? '🟡 частично' : '❌ не получилось';
-  const needs = (rep.needsWork || []).filter(Boolean).slice(0, 3);
-  const errs = (rep.errors || []).map((e) => (typeof e === 'string' ? e : e && e.type)).filter(Boolean).slice(0, 3);
-  const html =
-    `<div class="assesscard"><div class="ac-head">🏁 Разбор попытки · ${label} · ${Math.round(score * 100)}%</div>` +
+  const label = solvedLabel(rep);
+  const needs = (rep.needsWork || []).filter(Boolean).slice(0, 4);
+  const strengths = (rep.strengths || []).filter(Boolean).slice(0, 4);
+  const errs = (rep.errors || [])
+    .map((e) => (typeof e === 'string' ? e : e && (e.detail ? `${e.type || 'ошибка'}: ${e.detail}` : e.type)))
+    .filter(Boolean)
+    .slice(0, 4);
+  const crit = Array.isArray(rep.criteria) ? rep.criteria.filter(Boolean).slice(0, 12) : [];
+  const critHtml = crit.length
+    ? `<div class="ac-sub">По критериям:</div><ul class="ac-crit">${crit
+        .map((c) => {
+          const name = typeof c === 'string' ? c : (c.name || c.criterion || '');
+          const comment = typeof c === 'string' ? '' : (c.comment || '');
+          const ok = typeof c === 'string' ? null : c.ok;
+          const mark = ok === true ? '✅' : ok === false ? '❌' : '•';
+          return `<li class="${ok === true ? 'ok' : ok === false ? 'bad' : ''}">${mark} ${esc(String(name))}${comment ? ' — ' + esc(String(comment)) : ''}</li>`;
+        })
+        .join('')}</ul>`
+    : '';
+  return (
+    `<div class="assesscard"><div class="ac-head">${esc(title)} · ${label} · ${Math.round(score * 100)}%</div>` +
     `<div class="bar"><i class="lv-${lv}" style="width:${Math.round(score * 100)}%"></i></div>` +
     (rep.summary ? `<div class="ac-sum">${esc(rep.summary)}</div>` : '') +
-    (needs.length ? `<div class="ac-sub">Что подтянуть:</div><ul>${needs.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '') +
-    (errs.length ? `<div class="ac-sub">Ошибки: ${esc(errs.join(', '))}</div>` : '') +
-    `</div>`;
+    (strengths.length ? `<div class="ac-sub">Что получилось:</div><ul>${strengths.map((w) => `<li>${esc(String(w))}</li>`).join('')}</ul>` : '') +
+    critHtml +
+    (needs.length ? `<div class="ac-sub">Что подтянуть:</div><ul>${needs.map((w) => `<li>${esc(String(w))}</li>`).join('')}</ul>` : '') +
+    (errs.length ? `<div class="ac-sub">Ошибки: ${esc(errs.join('; '))}</div>` : '') +
+    `</div>`
+  );
+}
+function showAssessCard(rep, title) {
   const wrap = document.createElement('div');
-  wrap.className = 'msg bot';
-  wrap.innerHTML = `<div class="bubble"><div class="body">${html}</div></div>`;
+  wrap.className = 'msg bot' + (personaId === 'tsundere' ? ' tsun' : '');
+  wrap.innerHTML = `<div class="bubble"><div class="body">${assessCardHtml(rep, title)}</div></div>`;
   log.appendChild(wrap);
   $('main').scrollTop = $('main').scrollHeight;
 }
@@ -730,6 +806,7 @@ async function assessAttempt({ silent = false, task = null, msgs = null } = {}) 
     if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
     attemptGraded = true;
     setProgressButton(j.summary);
+    setReviewButton(j.reviews || []);
     if (silent) hint('Попытка ушла в статистику — смотри «📊 Прогресс».');
     else showAssessCard(j.report);
   } catch (e) {
@@ -754,11 +831,20 @@ function setProgressButton(summary) {
   if (!b) return;
   b.textContent = summary && summary.total ? `📊 Прогресс · ${Math.round(summary.totalScore * 100)}%` : '📊 Прогресс и слабые места';
 }
+function setReviewButton(reviews) {
+  const b = $('reviewBtn');
+  if (!b) return;
+  const n = Array.isArray(reviews) ? reviews.length : 0;
+  b.hidden = !n;
+  if (n) b.textContent = `🔁 Повторить · ${n}`;
+}
 
 async function refreshProgress() {
   try {
     const r = await fetch('/api/profile', { cache: 'no-store' });
-    setProgressButton((await r.json()).summary);
+    const j = await r.json();
+    setProgressButton(j.summary);
+    setReviewButton(j.reviews || []);
   } catch {}
 }
 
@@ -769,17 +855,20 @@ function closeProgress() {
 
 async function openProgress() {
   let s = { total: 0, topics: [], errors: [], weak: [], strong: [], recs: [], totalScore: 0 };
+  let reviews = [];
   try {
     const r = await fetch('/api/profile', { cache: 'no-store' });
-    s = (await r.json()).summary || s;
+    const j = await r.json();
+    s = j.summary || s;
+    reviews = j.reviews || [];
   } catch {}
   const el = $('profBody');
   const head = `<button class="prof-close" id="profClose" title="Закрыть">×</button><h3>Прогресс ученика</h3>`;
 
-  if (!s.total) {
+  if (!s.total && !reviews.length) {
     el.innerHTML =
       head +
-      `<p class="muted">Пока нет данных. Возьми задачу из банка и разбери её с репетитором — попытка попадёт в статистику сама (или вручную, кнопкой «🏁 Разбор» в полоске задания).</p>`;
+      `<p class="muted">Пока нет данных. Возьми задачу из банка и разбери её с репетитором — попытка попадёт в статистику сама (или вручную, кнопкой «🏁 Разбор» в полоске задания). Ещё можно пройти «🎯 Пробник».</p>`;
     $('profClose').onclick = closeProgress;
   } else {
     const rows = s.topics
@@ -795,9 +884,23 @@ async function openProgress() {
       .map(
         (r) =>
           `<div class="rec"><div>${esc(r.topic)}<small>${esc(r.reason)}</small></div>` +
-          `<button data-topic="${esc(r.topic)}" data-subject="${esc(r.subject)}">Дай задачу</button></div>`
+          `<button data-topic="${esc(r.topic)}" data-subject="${esc(r.subject)}" data-task="${esc(r.taskId || '')}">Дай задачу</button></div>`
       )
       .join('');
+    const reviewHtml = reviews.length
+      ? `<h4>🔁 Повторить сегодня</h4>` +
+        reviews
+          .map((rv) => {
+            const when = rv.lastScore >= 0.75 ? 'закрепляем' : rv.lastScore >= 0.5 ? 'было частично' : 'не получилось';
+            const subj = SUBJECTS.find((x) => x.id === rv.subject);
+            return (
+              `<div class="rec"><div>${subj ? subj.icon + ' ' : ''}№${esc(String(rv.number ?? ''))} ${esc(rv.topic || '')}` +
+              `<small>${when} · попыток: ${rv.attempts || 0}</small></div>` +
+              `<button data-review="${esc(rv.taskId)}">Решить</button></div>`
+            );
+          })
+          .join('')
+      : '';
     const strong = s.strong.length
       ? `<h4>Сильные темы</h4><div class="chips">${s.strong
           .map((t) => `<span class="chip">${esc(t.topic)} · ${Math.round(t.score * 100)}%</span>`)
@@ -806,21 +909,33 @@ async function openProgress() {
 
     el.innerHTML =
       head +
-      `<div class="prof-top"><div class="big">${Math.round(s.totalScore * 100)}%</div>` +
+      `<div class="prof-top"><div class="big">${Math.round((s.totalScore || 0) * 100)}%</div>` +
       `<div class="muted">разборов: <b>${s.total}</b><br>слабых тем: <b>${s.weak.length}</b></div></div>` +
+      reviewHtml +
       (recs ? `<h4>Что проработать</h4>${recs}` : '') +
-      `<h4>Темы</h4>${rows}` +
+      `<h4>Темы</h4>${rows || '<p class="muted">пока нет тем</p>'}` +
       strong +
       (errs ? `<h4>Частые ошибки</h4><div class="chips">${errs}</div>` : '') +
       `<div class="prof-foot"><button id="profReset" class="danger">Сбросить статистику</button></div>`;
 
     $('profClose').onclick = closeProgress;
-    el.querySelectorAll('.rec button').forEach((b) => {
+    el.querySelectorAll('.rec button[data-review]').forEach((b) => {
+      b.onclick = async () => {
+        const rv = reviews.find((x) => x.taskId === b.dataset.review);
+        if (!rv) return;
+        closeProgress();
+        await openReviewTask(rv);
+      };
+    });
+    el.querySelectorAll('.rec button[data-topic]').forEach((b) => {
       b.onclick = async () => {
         const topic = b.dataset.topic;
         const subj = b.dataset.subject;
+        const taskId = b.dataset.task;
         closeProgress();
         if (subj && subj !== subject) await switchSubject(subj);
+        const t = taskId ? (bankTasks.find((x) => x.id === taskId) || null) : null;
+        if (t) { startTask(t); return; }
         $('input').value = `Дай задачу из банка по теме «${topic}».`;
         send();
       };
@@ -831,6 +946,7 @@ async function openProgress() {
         if (!confirm('Сбросить всю статистику ученика?')) return;
         await fetch('/api/profile', { method: 'DELETE' });
         setProgressButton(null);
+        setReviewButton([]);
         openProgress();
       };
     }
@@ -839,9 +955,487 @@ async function openProgress() {
   $('profBack').classList.add('open');
 }
 
+async function openReviewTask(rv) {
+  if (!rv) return;
+  if (rv.subject && rv.subject !== subject) await switchSubject(rv.subject);
+  const t = rv.task || bankTasks.find((x) => x.id === rv.taskId);
+  if (t) startTask(t);
+}
+
 $('assessBtn').onclick = () => assessAttempt({});
 $('progressBtn').onclick = () => { closeDrawer(); openProgress(); };
+$('reviewBtn').onclick = () => { closeDrawer(); openProgress(); };
 $('profBack').onclick = closeProgress;
+
+// ---------- свои задачи в банк ----------
+function closeTaskForm() {
+  $('taskModal').classList.remove('open');
+  $('taskBack').classList.remove('open');
+}
+function openTaskForm() {
+  closeDrawer();
+  const subj = SUBJECTS.find((s) => s.id === subject) || { icon: '📚', title: subject };
+  $('taskBody').innerHTML =
+    `<button class="prof-close" id="taskClose" title="Закрыть">×</button>` +
+    `<h3>Добавить свою задачу · ${esc(subj.icon + ' ' + subj.title)}</h3>` +
+    `<form id="taskForm">` +
+    `<div class="form-row"><label>Номер задания</label><input name="number" type="number" min="1" max="99" value="1" required></div>` +
+    `<div class="form-row"><label>Тема</label><input name="topic" required placeholder="Например, Планиметрия"></div>` +
+    `<div class="form-row"><label>Условие (можно с формулами в $...$)</label><textarea name="statement" rows="4" required></textarea></div>` +
+    `<div class="form-row"><label>Правильный ответ</label><input name="answer" required></div>` +
+    `<div class="form-row"><label>Другие допустимые варианты ответа (через ;)</label><input name="accept" placeholder="необязательно"></div>` +
+    `<div class="form-row"><label>Решение — для репетитора, ученику не показывается</label><textarea name="solution" rows="4" required></textarea></div>` +
+    `<div class="form-row"><label>Критерии оценивания (необязательно — если заполнены, ответ проверяет ИИ)</label><textarea name="criteria" rows="2"></textarea></div>` +
+    `<div class="form-row"><label>Чертёж — JSON (необязательно)</label><textarea name="figure" rows="2" placeholder='{"points":{"A":[0,0]},"segments":[]}'></textarea></div>` +
+    `<div class="exam-row"><span class="muted" id="taskMsg"></span><span class="spacer"></span><button type="button" id="taskCancel">Отмена</button><button type="submit" class="primary">Сохранить</button></div>` +
+    `</form>`;
+  $('taskClose').onclick = closeTaskForm;
+  $('taskCancel').onclick = closeTaskForm;
+  $('taskForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const btn = e.target.querySelector('button[type=submit]');
+    const msg = $('taskMsg');
+    btn.disabled = true;
+    msg.textContent = 'сохраняю…';
+    try {
+      const body = {
+        subject,
+        number: Number(fd.get('number')),
+        topic: fd.get('topic'),
+        statement: fd.get('statement'),
+        answer: fd.get('answer'),
+        accept: fd.get('accept') || '',
+        solution: fd.get('solution'),
+        criteria: fd.get('criteria') || '',
+        figure: fd.get('figure') || '',
+      };
+      const r = await fetch('/api/bank/tasks', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      closeTaskForm();
+      await loadTasks();
+      hint('Своя задача добавлена в банк — она уже в списке.');
+    } catch (err) {
+      msg.textContent = '⚠ ' + err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $('taskModal').classList.add('open');
+  $('taskBack').classList.add('open');
+}
+$('addTaskBtn').onclick = openTaskForm;
+$('taskBack').onclick = closeTaskForm;
+
+// ---------- проверка письменного решения по фото ----------
+$('checkSolBtn').onclick = () => {
+  if (!activeTask) { hint('Сначала выбери задание из банка.'); return; }
+  if (streaming || assessing) return;
+  $('solFile').click();
+};
+$('solFile').onchange = async (e) => {
+  const f = e.target.files?.[0];
+  e.target.value = '';
+  if (!f) return;
+  const dataUrl = await imageBlobToJpeg(f, 1400);
+  if (!dataUrl) { hint('Не удалось открыть это изображение.'); return; }
+  await checkSolutionPhoto(dataUrl);
+};
+
+async function checkSolutionPhoto(dataUrl) {
+  const t = activeTask;
+  if (!t) return;
+  stopSpeech();
+  const content = [
+    { type: 'text', text: 'Проверь моё решение по фото.' },
+    { type: 'image_url', image_url: { url: dataUrl } },
+  ];
+  addMessage('user', content);
+  history.push({ role: 'user', content });
+  if (sessionTitle === 'Новый диалог') sessionTitle = `№${t.number} ${t.topic} — проверка решения`;
+  const bubble = addMessage('assistant', '⏳ Проверяю решение по фото…', null, personaId);
+  bubble.classList.add('typing');
+  try {
+    const r = await fetch('/api/solution', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: t.subject || subject, taskId: t.id, image: dataUrl, modelId: $('model').value }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    bubble.classList.remove('typing');
+    const rep = j.report || {};
+    bubble._body.innerHTML = assessCardHtml(rep, '📷 Проверка решения по фото');
+    const label = solvedLabel(rep);
+    const scorePct = Math.round(Math.max(0, Math.min(1, Number(rep.score) || 0)) * 100);
+    const lines = [`📷 Проверка решения по фото · ${label} · ${scorePct}%`];
+    if (rep.summary) lines.push(String(rep.summary));
+    if (Array.isArray(rep.needsWork) && rep.needsWork.length) lines.push('Что подтянуть: ' + rep.needsWork.join('; '));
+    history.push({ role: 'assistant', content: lines.join('\n') });
+    attemptGraded = true;
+    setProgressButton(j.summary);
+    setReviewButton(j.reviews || []);
+    if ($('voice').checked) speakText(rep.summary || lines[0]);
+    persist();
+  } catch (e) {
+    bubble.classList.remove('typing');
+    bubble._body.textContent = '⚠ Не удалось проверить решение: ' + e.message;
+  }
+}
+
+// ---------- пробник (мини-экзамен на время) ----------
+let exam = null; // { stage, subject, tasks, idx, answers, startedAt, endsAt, timer, results, busy }
+
+function examSubjectInfo(id) {
+  return SUBJECTS.find((s) => s.id === id) || { id, icon: '📚', title: id };
+}
+
+function closeExam() {
+  if (exam && exam.timer) { clearInterval(exam.timer); exam.timer = null; }
+  $('exam').classList.remove('open');
+  $('examBack').classList.remove('open');
+  exam = null;
+}
+
+function openExam() {
+  closeDrawer();
+  if (exam && exam.timer) { clearInterval(exam.timer); exam.timer = null; }
+  exam = { stage: 'setup', subject, tasks: [], idx: 0, answers: {}, timer: null, results: null, busy: false };
+  $('exam').classList.add('open');
+  $('examBack').classList.add('open');
+  renderExamSetup();
+}
+
+async function renderExamSetup() {
+  if (!exam) return;
+  const subj = exam.subject;
+  let total = 0;
+  try {
+    const r = await fetch('/api/bank?subject=' + encodeURIComponent(subj));
+    if (r.ok) total = ((await r.json()).tasks || []).length;
+  } catch {}
+  if (!exam) return;
+  const canGen = subj === 'math' || subj === 'inf';
+  const values = [];
+  for (const n of [5, 10, 15]) if (n < total) values.push(String(n));
+  values.push('all');
+  const defVal = total <= 10 ? 'all' : '10';
+  const countOpts = values
+    .map((v) => `<option value="${v}" ${v === defVal ? 'selected' : ''}>${v === 'all' ? `Все (${total})` : v + ' заданий'}</option>`)
+    .join('');
+  const timeOpts = [10, 20, 30, 45, 60, 90]
+    .map((m) => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} мин</option>`)
+    .join('');
+  const subjOpts = SUBJECTS
+    .map((s) => `<option value="${s.id}" ${s.id === subj ? 'selected' : ''}>${s.icon} ${s.title}</option>`)
+    .join('');
+  $('examBody').innerHTML =
+    `<div class="exam-head"><h3>🎯 Пробник</h3><button class="prof-close" id="examClose" title="Закрыть">×</button></div>` +
+    `<p class="muted">Мини-экзамен на время: без подсказок и репетитора. Короткие ответы проверяются сразу, развёрнутые — ИИ после завершения. Результат попадёт в «Прогресс», а ошибки — в очередь повторения.</p>` +
+    `<div class="exam-setup">` +
+    `<label>Предмет <select id="examSubjectSel">${subjOpts}</select></label>` +
+    `<label>Заданий <select id="examCount">${countOpts}</select></label>` +
+    `<label>Время <select id="examTime">${timeOpts}</select></label>` +
+    (canGen
+      ? `<label><input type="checkbox" id="examGen" checked> 🎲 Добавить сгенерированные вариации</label>`
+      : `<p class="muted">Для русского языка генератор вариаций недоступен — задания берутся из банка (${total}).</p>`) +
+    `<div class="exam-row"><span class="muted" id="examMsg"></span><span class="spacer"></span><button class="primary" id="examStart">Начать пробник</button></div>` +
+    `</div>`;
+  $('examClose').onclick = closeExam;
+  $('examSubjectSel').onchange = (e) => {
+    if (!exam) return;
+    exam.subject = e.target.value;
+    renderExamSetup();
+  };
+  $('examStart').onclick = async () => {
+    const msg = $('examMsg');
+    const btn = $('examStart');
+    btn.disabled = true;
+    msg.textContent = 'готовлю задания…';
+    try {
+      await startExam({
+        subject: exam.subject,
+        countSel: $('examCount').value,
+        minutes: Number($('examTime').value) || 30,
+        useGen: canGen && $('examGen') && $('examGen').checked,
+      });
+    } catch (e) {
+      msg.textContent = '⚠ ' + e.message;
+      btn.disabled = false;
+    }
+  };
+}
+
+async function startExam({ subject: subj, countSel, minutes, useGen }) {
+  const r = await fetch('/api/bank?subject=' + encodeURIComponent(subj));
+  if (!r.ok) throw new Error('не удалось загрузить банк');
+  const bank = (await r.json()).tasks || [];
+  if (!bank.length) throw new Error('в банке нет задач');
+  const pool = bank.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const all = countSel === 'all';
+  const wanted = all ? pool.length + (useGen ? 5 : 0) : Math.max(1, Number(countSel) || 10);
+  let genTasks = [];
+  if (useGen) {
+    const genCount = all ? 5 : Math.min(Math.round(wanted / 2), 8);
+    try {
+      const gr = await fetch('/api/generate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: subj, count: genCount }),
+      });
+      if (gr.ok) genTasks = (await gr.json()).tasks || [];
+    } catch {}
+  }
+  const tasks = genTasks.slice(0, wanted);
+  const need = Math.max(0, wanted - tasks.length);
+  tasks.push(...pool.slice(0, need));
+  if (tasks.length < wanted && useGen) {
+    try {
+      const gr = await fetch('/api/generate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: subj, count: wanted - tasks.length }),
+      });
+      if (gr.ok) tasks.push(...((await gr.json()).tasks || []));
+    } catch {}
+  }
+  if (!tasks.length) throw new Error('не удалось собрать задания');
+  for (let i = tasks.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [tasks[i], tasks[j]] = [tasks[j], tasks[i]];
+  }
+  if (!exam) return;
+  exam.tasks = all ? tasks : tasks.slice(0, wanted);
+  exam.idx = 0;
+  exam.answers = {};
+  exam.minutes = minutes;
+  exam.startedAt = Date.now();
+  exam.endsAt = exam.startedAt + minutes * 60000;
+  exam.stage = 'question';
+  exam.busy = false;
+  exam.results = null;
+  exam.lastAuto = false;
+  startExamTimer();
+  renderExamQuestion();
+}
+
+function updateExamTimer(left) {
+  const el = $('examTimer');
+  if (!el) return;
+  const sec = Math.max(0, Math.ceil(left / 1000));
+  const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+  const ss = String(sec % 60).padStart(2, '0');
+  el.textContent = `⏱ ${mm}:${ss}`;
+  el.classList.toggle('low', sec <= 60);
+}
+
+function startExamTimer() {
+  if (!exam) return;
+  if (exam.timer) clearInterval(exam.timer);
+  exam.timer = setInterval(() => {
+    if (!exam || exam.stage !== 'question') return;
+    const left = exam.endsAt - Date.now();
+    updateExamTimer(left);
+    if (left <= 0) {
+      clearInterval(exam.timer);
+      exam.timer = null;
+      finishExam(true);
+    }
+  }, 500);
+  updateExamTimer(exam.endsAt - Date.now());
+}
+
+function renderExamQuestion() {
+  if (!exam) return;
+  const t = exam.tasks[exam.idx];
+  const detailed = !!t.criteria;
+  const subj = examSubjectInfo(exam.subject);
+  const prev = exam.answers[exam.idx] ?? '';
+  const dots = exam.tasks
+    .map((_, i) => `<i class="${i < exam.idx ? 'done' : ''}${i === exam.idx ? ' cur' : ''}"></i>`)
+    .join('');
+  const last = exam.idx + 1 >= exam.tasks.length;
+  $('examBody').innerHTML =
+    `<div class="exam-head"><h3>🎯 Пробник · ${esc(subj.icon + ' ' + subj.title)}</h3><span class="exam-timer" id="examTimer">⏱ --:--</span><button class="prof-close" id="examClose" title="Выйти">×</button></div>` +
+    `<div class="exam-meta">Задание ${exam.idx + 1} из ${exam.tasks.length}${detailed ? ' · развёрнутый ответ (проверит ИИ после завершения)' : ''}</div>` +
+    `<div class="taskcard" style="margin-top:0"><div class="tc-head">Задание №${esc(String(t.number))} · ${esc(t.topic || '')}</div>` +
+    `<div class="tc-body">${renderMD(t.statement || '')}</div>${t.figure ? figureSvg(t.figure) : ''}</div>` +
+    (detailed
+      ? `<textarea class="exam-ans" id="examAns" rows="5" placeholder="Напиши решение или ответ…">${esc(String(prev))}</textarea>`
+      : `<input class="exam-ans" id="examAns" type="text" autocomplete="off" placeholder="Введи ответ…" value="${esc(String(prev))}">`) +
+    `<div class="exam-row">` +
+    (exam.idx > 0 ? `<button id="examPrev" title="Вернуться к предыдущему заданию">← Назад</button>` : '') +
+    `<button id="examSkip">Пропустить</button><span class="spacer"></span>` +
+    (last ? `<button id="examFinish" class="primary">Завершить</button>` : `<button id="examNext" class="primary">Ответить →</button>`) +
+    `</div><div class="exam-dots">${dots}</div>`;
+  $('examClose').onclick = () => {
+    if (exam && exam.stage === 'question' && !confirm('Выйти из пробника? Ответы не сохранятся.')) return;
+    closeExam();
+  };
+  const ans = $('examAns');
+  const saveCurrent = () => { if (ans && exam) exam.answers[exam.idx] = ans.value.trim(); };
+  if ($('examPrev')) {
+    $('examPrev').onclick = () => {
+      if (!exam || exam.busy) return;
+      saveCurrent();
+      exam.idx = Math.max(0, exam.idx - 1);
+      renderExamQuestion();
+    };
+  }
+  $('examSkip').onclick = () => {
+    if (!exam || exam.busy) return;
+    exam.answers[exam.idx] = '';
+    goNextExam();
+  };
+  const submit = () => {
+    if (!exam || exam.busy) return;
+    saveCurrent();
+    goNextExam();
+  };
+  if ($('examNext')) $('examNext').onclick = submit;
+  if ($('examFinish')) $('examFinish').onclick = submit;
+  if (ans) {
+    ans.focus();
+    ans.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (!detailed || e.ctrlKey)) {
+        e.preventDefault();
+        submit();
+      }
+    });
+  }
+  if (exam.endsAt) updateExamTimer(exam.endsAt - Date.now());
+}
+
+function goNextExam() {
+  if (!exam) return;
+  if (exam.idx + 1 < exam.tasks.length) {
+    exam.idx++;
+    renderExamQuestion();
+  } else {
+    finishExam(false);
+  }
+}
+
+async function finishExam(auto = false) {
+  if (!exam || exam.busy) return;
+  if (exam.stage !== 'question' && exam.stage !== 'results') return;
+  exam.busy = true;
+  exam.lastAuto = auto;
+  if (exam.timer) { clearInterval(exam.timer); exam.timer = null; }
+  if (exam.stage === 'question') {
+    const inp = $('examAns');
+    if (inp) exam.answers[exam.idx] = inp.value.trim();
+  }
+  const detailedCount = exam.tasks.filter((t, i) => t.criteria && String(exam.answers[i] ?? '').trim()).length;
+  exam.stage = 'checking';
+  $('examBody').innerHTML =
+    `<div class="exam-head"><h3>🏁 Проверяю пробник…</h3></div>` +
+    `<p class="muted">${auto ? 'Время вышло. ' : ''}Сверяю короткие ответы${detailedCount ? '; развёрнутые решения проверяет ИИ — это может занять до минуты' : ''}.</p>`;
+  const items = exam.tasks.map((t, i) => {
+    const answer = String(exam.answers[i] ?? '').trim();
+    return t.generated ? { task: t, answer } : { taskId: t.id, answer };
+  });
+  try {
+    const r = await fetch('/api/exam', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: exam.subject, items, modelId: $('model').value }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    if (!exam) return;
+    exam.results = { results: j.results || [], tookMs: Date.now() - exam.startedAt, auto };
+    exam.stage = 'results';
+    exam.busy = false;
+    setProgressButton(j.summary);
+    setReviewButton(j.reviews || []);
+    renderExamResults();
+  } catch (e) {
+    if (!exam) return;
+    exam.stage = 'results';
+    exam.busy = false;
+    exam.results = { error: e.message };
+    renderExamError(e.message);
+  }
+}
+
+function renderExamError(msg) {
+  $('examBody').innerHTML =
+    `<div class="exam-head"><h3>⚠ Не удалось проверить пробник</h3><button class="prof-close" id="examClose" title="Закрыть">×</button></div>` +
+    `<p class="muted">${esc(msg)}</p>` +
+    `<div class="exam-row"><button id="examRetry" class="primary">Проверить ещё раз</button><span class="spacer"></span><button id="examClose2">Закрыть</button></div>`;
+  $('examClose').onclick = closeExam;
+  $('examClose2').onclick = closeExam;
+  $('examRetry').onclick = () => {
+    if (!exam) return;
+    exam.results = null;
+    finishExam(exam.lastAuto || false);
+  };
+}
+
+function renderExamResults() {
+  if (!exam || !exam.results || !Array.isArray(exam.results.results)) return;
+  const { results, tookMs, auto } = exam.results;
+  const total = results.length;
+  const yes = results.filter((r) => r.status === 'yes').length;
+  const partial = results.filter((r) => r.status === 'partial').length;
+  const pct = total ? Math.round((results.reduce((s, r) => s + (Number(r.score) || 0), 0) / total) * 100) : 0;
+  const subj = examSubjectInfo(exam.subject);
+  const sec = Math.max(0, Math.round((tookMs || 0) / 1000));
+  const mm = Math.floor(sec / 60), ss = sec % 60;
+  const itemsHtml = results
+    .map((r, i) => {
+      const icon = { yes: '✅', partial: '🟡', no: '❌', unchecked: '⚠', error: '⚠' }[r.status] || '•';
+      const cls = r.status === 'yes' ? 'ok' : r.status === 'partial' ? '' : 'bad';
+      const given = r.given
+        ? `твой ответ: <span class="given">${esc(String(r.given).replace(/\s+/g, ' ').slice(0, 200))}</span>`
+        : '<span class="muted">нет ответа</span>';
+      const right = r.status !== 'yes' && r.answer
+        ? ` · верно: <b>${esc(String(r.answer).replace(/\s+/g, ' ').slice(0, 180))}</b>`
+        : '';
+      const report = r.report || {};
+      const sum = r.detailed && report.summary ? `<small>${esc(String(report.summary))}</small>` : '';
+      const err = r.error ? `<small>⚠ ${esc(String(r.error))}</small>` : '';
+      const need = r.status !== 'yes' && r.task ? `<button data-res="${i}">Разобрать с репетитором</button>` : '';
+      return `<div class="exam-res-item ${cls}"><div>${icon} <b>№${esc(String(r.number ?? '?'))}</b> ${esc(r.topic || '')} — ${given}${right}</div>${sum}${err}${need}</div>`;
+    })
+    .join('');
+  $('examBody').innerHTML =
+    `<div class="exam-head"><h3>🏁 Результаты пробника · ${esc(subj.icon + ' ' + subj.title)}</h3><button class="prof-close" id="examClose" title="Закрыть">×</button></div>` +
+    `<div class="exam-score"><div class="big">${pct}%</div><div class="muted">верно: <b>${yes}</b> из ${total}${partial ? ` · частично: <b>${partial}</b>` : ''}<br>время: ${mm} мин ${String(ss).padStart(2, '0')} с${auto ? ' · время вышло' : ''}</div></div>` +
+    `<p class="muted">Результат добавлен в «Прогресс». Ошибочные задания поставлены в очередь повторения.</p>` +
+    `<div class="exam-res">${itemsHtml}</div>` +
+    `<div class="exam-row"><button id="examAgain">Ещё пробник</button><span class="spacer"></span><button id="examClose2">Закрыть</button></div>`;
+  $('examClose').onclick = closeExam;
+  $('examClose2').onclick = closeExam;
+  $('examAgain').onclick = () => {
+    if (!exam) return;
+    exam.stage = 'setup';
+    exam.results = null;
+    renderExamSetup();
+  };
+  $('examBody').querySelectorAll('button[data-res]').forEach((b) => {
+    b.onclick = async () => {
+      const r = results[Number(b.dataset.res)];
+      if (!r || !r.task) return;
+      const task = r.task;
+      const subjId = exam ? exam.subject : subject;
+      closeExam();
+      if (subjId !== subject) await switchSubject(subjId);
+      startTask(task);
+    };
+  });
+}
+
+$('examBtn').onclick = openExam;
+$('examBack').onclick = () => {
+  if (exam && exam.stage === 'checking') return;
+  if (exam && exam.stage === 'question' && !confirm('Выйти из пробника? Ответы не сохранятся.')) return;
+  closeExam();
+};
 
 // ---------- сессии ----------
 async function refreshSessions() {
@@ -1131,17 +1725,23 @@ function clearImage() {
 
 $('shot').onclick = () => $('file').click();
 
-async function attachImage(blob) {
-  if (!blob) return;
-  // сжимаем: длинная сторона <= 1400 px
+async function imageBlobToJpeg(blob, maxSide = 1400) {
+  // сжимаем: длинная сторона <= maxSide px
   let bmp;
-  try { bmp = await createImageBitmap(blob); } catch { $('hint').textContent = 'Не удалось открыть это изображение.'; return; }
-  const scale = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+  try { bmp = await createImageBitmap(blob); } catch { return null; }
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * scale);
   c.height = Math.round(bmp.height * scale);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  pendingImage = c.toDataURL('image/jpeg', 0.82);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+
+async function attachImage(blob) {
+  if (!blob) return;
+  const dataUrl = await imageBlobToJpeg(blob, 1400);
+  if (!dataUrl) { $('hint').textContent = 'Не удалось открыть это изображение.'; return; }
+  pendingImage = dataUrl;
 
   document.querySelectorAll('.thumb').forEach((t) => t.remove());
   const t = document.createElement('div');
