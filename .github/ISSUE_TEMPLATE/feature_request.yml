@@ -1,0 +1,20 @@
+name: 💡 Идея или улучшение
+description: Чего не хватает или что можно сделать лучше
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Идея
+      description: Что бы ты хотел добавить или изменить?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Зачем это нужно
+      description: Какую задачу это решает при подготовке к ЕГЭ?
+  - type: textarea
+    id: how
+    attributes:
+      label: Как это можно сделать (необязательно)

@@ -128,7 +128,7 @@ mkdirSync(DIST, { recursive: true });
 
 const rootFiles = [
   'server.mjs', 'package.json', 'package-lock.json', 'personas.json', 'providers.json',
-  'README.md', 'README.en.md', 'LICENSE', 'start.bat', 'setup_omni.bat', 'setup_tts.bat', 'setup_models.bat',
+  'README.md', 'LICENSE', 'start.bat', 'setup_omni.bat', 'setup_tts.bat', 'setup_models.bat',
 ];
 for (const f of rootFiles) if (existsSync(join(ROOT, f))) copyFile(join(ROOT, f), f);
 
