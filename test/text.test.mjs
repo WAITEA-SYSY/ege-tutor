@@ -62,3 +62,18 @@ test('latexToSpeech: формулы превращаются в произнос
   const s = latexToSpeech('**Ответ:** $x^2 = 4$, см. `код`');
   assert.ok(!/[\\^_{}$*`#|]/.test(s), `в речи остались спецсимволы: ${s}`);
 });
+
+test('looksCut: обрыв внутри \\(...\\) и \\[...\\] ловится', () => {
+  assert.equal(looksCut('Решим уравнение \\(\\mathrm{tg}\\,\\dfrac{\\pi x}{8} = 1'), true, 'открытая \\( без \\)');
+  assert.equal(looksCut('Решим уравнение \\(\\mathrm{tg}\\,\\dfrac{\\pi x}{8} = 1\\).'), false, 'закрытая формула');
+  assert.equal(looksCut('Ответ: \\[x = 5\\].'), false, 'закрытая \\[...\\]');
+  assert.equal(looksCut('Ответ: \\[x = 5'), true, 'открытая \\[ без \\]');
+});
+
+test('latexToSpeech: формулы в \\(...\\), \\[...\\], \\dfrac, \\mathrm{tg}', () => {
+  const s = latexToSpeech('Уравнение \\(\\mathrm{tg}\\,\\dfrac{\\pi x}{8} = 1\\) и \\(x=8\\).');
+  assert.ok(!/[\\{}$]/.test(s), `в речи остались спецсимволы: ${s}`);
+  assert.ok(s.includes('тангенс'), `нет «тангенс»: ${s}`);
+  assert.ok(s.includes('пи x делить на 8'), `нет дроби: ${s}`);
+  assert.equal(latexToSpeech('\\[x^2 \\le 9\\]'), 'x 2 меньше или равно 9');
+});

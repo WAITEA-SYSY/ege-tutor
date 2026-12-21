@@ -9,6 +9,8 @@
     if (!s) return false;
     if (((s.match(/\$\$/g) || []).length) % 2) return true;              // открыт $$ без закрытия
     if (((s.replace(/\$\$/g, '').match(/\$/g) || []).length) % 2) return true; // незакрытая $...$
+    if ((s.match(/\\\(/g) || []).length > (s.match(/\\\)/g) || []).length) return true; // открыт \( без \)
+    if ((s.match(/\\\[/g) || []).length > (s.match(/\\\]/g) || []).length) return true; // открыт \[ без \]
     if ((s.match(/```/g) || []).length % 2) return true;                 // незакрытый блок кода
     if (/[,:;—–\-(\[«"']$/.test(s)) return true;                         // висячий знак
     if (s.length >= 60 && /[а-яёa-z]$/i.test(s)) return true;            // длинная фраза без точки
@@ -38,22 +40,28 @@
   }
 
   function latexToSpeech(s) {
+    const trig = (m, f) => ({ sin: ' синус ', cos: ' косинус ', tg: ' тангенс ', tan: ' тангенс ', ctg: ' котангенс ' }[f]);
     return String(s)
       .replace(/```[\s\S]*?```/g, ' ')
       .replace(/```[\s\S]*$/g, ' ')
+      .replace(/\\\(([\s\S]*?)\\\)/g, ' $1 ')
+      .replace(/\\\[([\s\S]*?)\\\]/g, ' $1 ')
       .replace(/\$\$?([\s\S]*?)\$\$?/g, ' $1 ')
-      .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1 делить на $2')
+      .replace(/\\(?:mathrm|operatorname)\{(sin|cos|tg|tan|ctg)\}/g, trig)
+      .replace(/\\[dt]?frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1 делить на $2')
       .replace(/\\sqrt\{([^{}]+)\}/g, 'корень из $1')
       .replace(/\\log_\{?(\d+)\}?/g, 'логарифм по основанию $1')
       .replace(/\\log/g, 'логарифм')
       .replace(/\\ln/g, 'натуральный логарифм')
-      .replace(/\\sin|\\cos|\\tg|\\tan/g, 'функция')
+      .replace(/\\(sin|cos|tg|tan|ctg)(?![a-zA-Z])/g, trig)
+      .replace(/\\pi(?![a-zA-Z])/g, ' пи ')
       .replace(/\\cdot|\\times/g, ' умножить на ')
       .replace(/\\leq?|\\leqslant/g, ' меньше или равно ')
       .replace(/\\geq?|\\geqslant/g, ' больше или равно ')
       .replace(/\\neq/g, ' не равно ')
       .replace(/\\in/g, ' принадлежит ')
       .replace(/\\mathbb\{N\}/g, ' натуральных чисел ')
+      .replace(/\\[,;:!]/g, ' ')
       .replace(/\\[a-zA-Z]+/g, ' ')
       .replace(/[\^_{}]/g, ' ')
       .replace(/[*_`#>|\\]/g, ' ')

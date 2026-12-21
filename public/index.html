@@ -355,7 +355,7 @@
 
 <script src="/vendor/katex/dist/katex.min.js"></script>
 <script src="/figure.js"></script>
-<script src="/text.js"></script>
+<script src="/text.js?v=2"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const log = $('log');
@@ -567,7 +567,8 @@ function renderMD(raw) {
   }
 
   const tokens = [];
-  let text = src.replace(/```[\s\S]*?```|\$\$[\s\S]*?\$\$|\$[^$\n]+\$|`[^`\n]+`/g, (m) => {
+  // код, $...$/$$...$$, \(...\)/\[...\] (некоторые модели пишут формулы так) и инлайн-код
+  let text = src.replace(/```[\s\S]*?```|\$\$[\s\S]*?\$\$|\$[^$\n]+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|`[^`\n]+`/g, (m) => {
     const i = tokens.push(m) - 1;
     return `\u0000${i}\u0000`;
   });
@@ -600,6 +601,8 @@ function renderMD(raw) {
     let display = false;
     let expr = t;
     if (t.startsWith('$$')) { display = true; expr = t.slice(2, -2); }
+    else if (t.startsWith('\\[')) { display = true; expr = t.slice(2, -2); }
+    else if (t.startsWith('\\(')) { expr = t.slice(2, -2); }
     else if (t.startsWith('$')) { expr = t.slice(1, -1); }
 
     try {
