@@ -425,7 +425,8 @@ function applyPersona({ keepVoice = false } = {}) {
     // смена персоны переключает и голос: у каждой персоны свой
     const want = personaVoiceFor(p.id);
     localStorage.setItem('voiceId', want);
-    $('voiceSel').value = ttsReady ? want : '__browser__';
+    if (voiceList().some((v) => v.id === want)) $('voiceSel').value = want;
+    ttsEngine = 'local';
   }
   renderSubjects();
 }
@@ -1574,7 +1575,8 @@ async function loadSession(id) {
   stopSpeech();
   log.innerHTML = '';
   for (const m of history) addMessage(m.role === 'user' ? 'user' : 'assistant', m.content, null, m.role === 'user' ? null : personaId);
-  applyPersona({ keepVoice: false });
+  // голос, выбранный пользователем, при открытии диалога не сбрасываем
+  applyPersona({ keepVoice: true });
   if (s.modelId) {
     const sel = $('model');
     if ([...sel.options].some((o) => o.value === s.modelId)) sel.value = s.modelId;
@@ -1935,8 +1937,9 @@ let vadCtx = null;
 let vadSpeech = false;
 let vadSilence = 0;
 let vadT0 = 0;
-let vadNoise = 0;   // оценка шумового фона (RMS за первые 0.7 с)
-let vadMax = 0;     // максимальный RMS за попытку — чтобы понять «микрофон вообще молчит»
+let vadNoise = 0.003; // оценка шумового фона (RMS тихих кадров)
+let vadCal = [];      // кадры калибровки первых ~0.6 с
+let vadMax = 0;       // максимальный RMS за попытку — чтобы понять «микрофон вообще молчит»
 
 async function ensureMic() {
   if (micStream && micStream.getAudioTracks().some((t) => t.readyState === 'live')) return micStream;
@@ -2065,7 +2068,8 @@ async function startRecorder() {
   vadSpeech = false;
   vadSilence = 0;
   vadT0 = performance.now();
-  vadNoise = 0;
+  vadNoise = 0.003;
+  vadCal = [];
   vadMax = 0;
   $('mic').classList.add('on');
   setTalkState('слушаю…');
@@ -2074,7 +2078,7 @@ async function startRecorder() {
     ? 'audio/webm;codecs=opus'
     : (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus') ? 'audio/ogg;codecs=opus' : '');
   try {
-    mediaRec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined);
+    mediaRec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 128000 } : undefined);
   } catch {
     mediaRec = new MediaRecorder(stream);
   }
@@ -2082,7 +2086,9 @@ async function startRecorder() {
   mediaRec.onstop = onRecorderStop;
   mediaRec.start();
 
-  // VAD: RMS громкости, конец реплики — ~0.9 с тишины
+  // VAD: RMS громкости. Порог начала речи считается от тихого фона (громкая речь
+  // больше не задирает его до 0.03), а конец реплики — 1.5 с тишины, чтобы паузы
+  // между словами и тихие окончания не обрезали фразу.
   const AC = window.AudioContext || window.webkitAudioContext;
   vadCtx = new AC();
   try { vadCtx.resume(); } catch {}   // без user gesture контекст бывает «suspended»
@@ -2100,19 +2106,35 @@ async function startRecorder() {
     const rms = Math.sqrt(sum / buf.length);
     const now = performance.now();
     vadMax = Math.max(vadMax, rms);
-    // адаптивный порог: шумовой фон + запас, но не выше 0.03 (иначе не услышим тихую речь)
-    if (now - vadT0 < 700) vadNoise = vadNoise ? Math.min(vadNoise, rms) : rms;
-    const thr = Math.min(0.03, Math.max(0.008, (vadNoise || 0) * 4));
-    if (rms > thr) {
+    // Калибровка фона первые ~0.6 с: берём минимум RMS. Если минимум высокий
+    // (> 0.02), значит пользователь сразу заговорил — не задираем порог речью,
+    // оставляем тихий фон 0.006, чтобы речь точно сработала.
+    if (now - vadT0 < 600) {
+      vadCal.push(rms);
+      const m = Math.min(...vadCal);
+      vadNoise = m > 0.02 ? 0.006 : Math.max(0.0005, m);
+    } else if (!vadSpeech && rms < 0.02) {
+      // после калибровки фон уточняем только по тихим кадрам вне речи:
+      // вниз — сразу, вверх — очень медленно (чтобы не принять тихую речь за шум)
+      const target = Math.min(rms, 0.02);
+      vadNoise = target < vadNoise ? target : vadNoise + (target - vadNoise) * 0.01;
+    }
+    const thrStart = Math.min(0.045, Math.max(0.0035, vadNoise * 2.0 + 0.0015));
+    const thrStop = Math.max(0.0018, thrStart * 0.5);
+    if (rms > thrStart) {
       if (!vadSpeech) { vadSpeech = true; $('mic').classList.add('listening'); }
       vadSilence = 0;
     } else if (vadSpeech) {
-      if (!vadSilence) vadSilence = now;
-      if (now - vadSilence > 900) return stopRecorder();
+      if (rms > thrStop) {
+        vadSilence = 0;   // тихий слог или окончание слова — речь ещё идёт
+      } else {
+        if (!vadSilence) vadSilence = now;
+        if (now - vadSilence > 1500) return stopRecorder();
+      }
     }
     const long = now - vadT0;
-    if (long > 60000) return stopRecorder();               // слишком долго
-    if (!vadSpeech && long > 7000) return stopRecorder();  // тишина — слушаем снова
+    if (long > 90000) return stopRecorder();               // слишком долго
+    if (!vadSpeech && long > 8000) return stopRecorder();  // тишина — слушаем снова
   }, 70);
 }
 
@@ -2204,23 +2226,47 @@ async function blobToWav16k(blob) {
   } finally {
     try { ctx.close(); } catch {}
   }
-  const len = audio.length;
-  const ch = audio.numberOfChannels;
-  const mono = new Float32Array(len);
-  for (let c = 0; c < ch; c++) {
-    const d = audio.getChannelData(c);
-    for (let i = 0; i < len; i++) mono[i] += d[i] / ch;
-  }
   const target = 16000;
-  const ratio = audio.sampleRate / target;
-  const outLen = Math.max(1, Math.floor(len / ratio));
-  const out = new Float32Array(outLen);
-  for (let i = 0; i < outLen; i++) {
-    const pos = i * ratio;
-    const i0 = Math.floor(pos);
-    const i1 = Math.min(len - 1, i0 + 1);
-    const f = pos - i0;
-    out[i] = mono[i0] * (1 - f) + mono[i1] * f;
+  const outLen = Math.max(1, Math.ceil(audio.duration * target));
+  let out;
+  // Штатная передискретизация браузера (с антиалиасингом) вместо линейной интерполяции:
+  // при понижении 48→16 кГц линейная «съедала» шипящие и окончания слов.
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (OAC) {
+    const off = new OAC(1, outLen, target);
+    const src = off.createBufferSource();
+    src.buffer = audio;
+    src.connect(off.destination);
+    src.start(0);
+    const rendered = await off.startRendering();
+    out = new Float32Array(rendered.getChannelData(0));
+  } else {
+    const len = audio.length;
+    const ch = audio.numberOfChannels;
+    const mono = new Float32Array(len);
+    for (let c = 0; c < ch; c++) {
+      const d = audio.getChannelData(c);
+      for (let i = 0; i < len; i++) mono[i] += d[i] / ch;
+    }
+    const ratio = audio.sampleRate / target;
+    out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const pos = i * ratio;
+      const i0 = Math.floor(pos);
+      const i1 = Math.min(len - 1, i0 + 1);
+      const f = pos - i0;
+      out[i] = mono[i0] * (1 - f) + mono[i1] * f;
+    }
+  }
+  // тихий микрофон: поднимаем уровень (не больше ×8) — Whisper лучше слышит нормализованный звук
+  let peak = 0;
+  for (let i = 0; i < out.length; i++) { const a = Math.abs(out[i]); if (a > peak) peak = a; }
+  if (peak > 0.002 && peak < 0.35) {
+    const gain = Math.min(8, 0.8 / peak);
+    for (let i = 0; i < out.length; i++) {
+      const v = out[i] * gain;
+      out[i] = v > 1 ? 1 : (v < -1 ? -1 : v);
+    }
   }
   return encodeWav16k(out, target);
 }
@@ -2326,7 +2372,8 @@ const TTS_VOICES = {
 };
 
 let ttsReady = false;
-let ttsEngine = 'browser'; // 'local' | 'browser'
+let ttsFails = 0;          // сколько проверок /api/tts/health подряд не удалось
+let ttsEngine = 'local';   // 'local' | 'browser' — меняется только осознанным выбором пользователя
 let serverVoices = [];     // [[id, label], ...] из /api/tts/health — включая свои из data/tts/voices
 
 // встроенные голоса (с эмодзи) + всё, что нашёл TTS-сервис
@@ -2394,7 +2441,10 @@ function fillVoices() {
     wait.disabled = true;
     sel.appendChild(wait);
   }
-  sel.value = ttsReady ? curVoiceId() : '__browser__';
+  // Временная недоступность TTS не должна сбрасывать выбор пользователя на браузерный голос:
+  // показываем его голос персоны/выбранный, а состояние TTS видно в подписи рядом.
+  const want = userPickedBrowser() ? '__browser__' : curVoiceId();
+  if ([...sel.options].some((o) => o.value === want)) sel.value = want;
 }
 
 // список голосов из /api/tts/health: перерисовываем выпадашку, только если он изменился
@@ -2402,15 +2452,8 @@ function fillVoices() {
 function syncVoices(list) {
   const sig = JSON.stringify(list);
   if (sig === renderedVoices) return;
-  const prev = $('voiceSel').value;
   serverVoices = list;
   fillVoices();
-  // '__browser__' сохраняем, только если его выбрал пользователь; подстановку
-  // на время загрузки нейро-TTS — нет, иначе голос так и останется браузерным
-  if (userPickedBrowser()) $('voiceSel').value = '__browser__';
-  else if (prev && prev !== '__browser__' && prev !== '__loading__' && voiceList().some((v) => v.id === prev)) {
-    $('voiceSel').value = prev;
-  }
   renderedVoices = sig;
 }
 
@@ -2420,36 +2463,39 @@ async function checkTts() {
   try {
     const r = await fetch('/api/tts/health', { cache: 'no-store' });
     const j = await r.json();
-    if (j.ok) {
-      ttsReady = true;
-      ttsEngine = 'local';
-      el.textContent = '● нейро-TTS';
-      el.className = 'tts-state ok';
-      const eng = j.engine === 'omnivoice' ? 'OmniVoice' : (j.model || 'TTS');
-      el.title = `${eng} на ${j.gpu || j.device}`;
-      // если нейро-TTS только что поднялся и пользователь не выбирал браузерный — включаем его
-      if (!was) {
-        ttsEngine = userPickedBrowser() ? 'browser' : 'local';
-        serverVoices = Object.entries(j.voices || {});
-        renderedVoices = '';
-        syncVoices(serverVoices);
-        return;
-      }
-      syncVoices(Object.entries(j.voices || {}));
-      return;
+    if (!j.ok) throw new Error(j.reason || 'нет');
+    ttsFails = 0;
+    ttsReady = true;
+    // движок озвучки задаёт только пользователь; сами на браузерный голос не переключаемся
+    ttsEngine = userPickedBrowser() ? 'browser' : 'local';
+    el.textContent = '● нейро-TTS';
+    el.className = 'tts-state ok';
+    const eng = j.engine === 'omnivoice' ? 'OmniVoice' : (j.model || 'TTS');
+    el.title = `${eng} на ${j.gpu || j.device}`;
+    const list = Object.entries(j.voices || {});
+    if (!was) renderedVoices = '';   // после возврата TTS обновляем и состав голосов, и выбранный
+    syncVoices(list);
+    if (!userPickedBrowser()) {
+      const want = curVoiceId();
+      if ([...$('voiceSel').options].some((o) => o.value === want)) $('voiceSel').value = want;
     }
-    throw new Error(j.reason || 'нет');
+    return true;
   } catch (e) {
+    ttsFails++;
+    // один-два сбоя подряд — ещё не повод уходить в браузер: TTS мог быть занят или перезапускаться
+    if (was && ttsFails < 3) {
+      el.title = `нейро-TTS не ответил (${ttsFails} раз подряд) — пробую ещё`;
+      return false;
+    }
     ttsReady = false;
-    ttsEngine = 'browser';
-    el.textContent = '○ браузерный';
+    // браузерный голос — только если его выбрал пользователь; иначе оставляем его выбор,
+    // а speakText при необходимости сам попробует локальный TTS и лишь потом запасной вариант
+    ttsEngine = userPickedBrowser() ? 'browser' : 'local';
+    el.textContent = userPickedBrowser() ? '○ браузерный' : '○ нейро-TTS недоступен';
     el.className = 'tts-state';
-    el.title = 'Локальный TTS не запущен — озвучка системным голосом';
-  }
-  if (!was) {
-    renderedVoices = '';
-    fillVoices();
-    renderedVoices = JSON.stringify(serverVoices) + '|off';
+    el.title = 'Локальный TTS не отвечает — при следующей реплике попробую снова. Системный голос браузера включится только как крайний запасной вариант.';
+    if (!was) fillVoices();
+    return false;
   }
 }
 
@@ -2490,11 +2536,13 @@ $('voiceSel').addEventListener('change', () => {
   if (v === '__browser__') {
     localStorage.setItem('voiceId', '__browser__');
     ttsEngine = 'browser';
-  } else {
+    testVoice();
+  } else if (v && v !== '__loading__') {
     localStorage.setItem('voiceId', v);
-    ttsEngine = ttsReady ? 'local' : 'browser';
+    ttsEngine = 'local';
+    if (!ttsReady) { checkTts().catch(() => {}); pollTtsUntilReady(); }
+    testVoice();
   }
-  testVoice();
 });
 $('rate').value = localStorage.getItem('rate') || '1';
 $('rate').addEventListener('change', () => {
@@ -2577,16 +2625,24 @@ function browserSpeak(text, token) {
 
 // синтез в 2 потока + воспроизведение встык, начиная с первого готового куска
 async function speakPiecesLocal(pieces, token) {
-  const jobs = pieces.map((p, i) =>
-    i < 2 ? synthBuffer(p, token) : jobs[i - 2].catch(() => {}).then(() => synthBuffer(p, token))
-  );
+  const jobs = pieces.map((p, i) => {
+    const job = i < 2
+      ? synthBuffer(p, token)
+      : jobs[i - 2].catch(() => {}).then(() => synthBuffer(p, token));
+    job.catch(() => {});   // не оставляем необработанных rejection при отмене речи
+    return job;
+  });
 
   const ctx = audioCtx();
   let startAt = 0;
   let last = null;
   for (let i = 0; i < pieces.length; i++) {
     let buf = null;
-    try { buf = await jobs[i]; } catch { buf = null; }
+    try { buf = await jobs[i]; } catch (e) {
+      if (token !== speechToken) return;
+      if (!last) throw e;   // первый же кусок не озвучен — пусть speakText попробует запасной вариант
+      continue;
+    }
     if (token !== speechToken) return;
     if (!buf) continue;
     const src = ctx.createBufferSource();
@@ -2617,16 +2673,26 @@ async function speakText(fullText) {
   speaking = true;
   const pieces = splitForTts(text, 260);
   try {
-    if (ttsEngine === 'local' && ttsReady) {
-      await speakPiecesLocal(pieces, token);
-    } else {
+    if (userPickedBrowser()) {
       for (const p of pieces) {
         if (token !== speechToken) break;
         await browserSpeak(p, token);
       }
+    } else {
+      try {
+        // локальный TTS пробуем, даже если health не ответил: сервис мог уже подняться
+        await speakPiecesLocal(pieces, token);
+      } catch {
+        // локальный TTS сломался — добиваем браузерным, чтобы не молчать,
+        // но выбор голоса в настройках не меняем: следующая реплика снова пойдёт в нейро-TTS
+        if (token === speechToken) {
+          hint('Нейро-TTS не ответил — озвучил системным голосом. При следующей реплике попробую снова.');
+          checkTts().catch(() => {});
+          try { await browserSpeak(text, token); } catch {}
+        }
+      }
     }
   } catch {
-    // локальный TTS сломался — добиваем браузерным, чтобы не молчать
     if (token === speechToken) { try { await browserSpeak(text, token); } catch {} }
   } finally {
     if (token === speechToken) { speaking = false; ttsBusy = false; onSpeechIdle(); }

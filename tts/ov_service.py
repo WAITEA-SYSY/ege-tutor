@@ -48,6 +48,14 @@ LOCAL_MODELS = HERE / "models"
 ASR_ENABLED = os.environ.get("OV_ASR", "1").strip().lower() not in ("0", "false", "no", "off", "")
 ASR_MODEL = os.environ.get("OV_ASR_MODEL", "openai/whisper-large-v3-turbo")
 ASR_LANG = os.environ.get("OV_ASR_LANG", "russian")
+# Словарь-подсказка для Whisper: редкие для общего корпуса школьные термины и имена.
+# Без него модель часто «не слышит» слова вроде «логарифм», «ОДЗ», «дискриминант».
+ASR_PROMPT = os.environ.get(
+    "OV_ASR_PROMPT",
+    "Репетитор ЕГЭ: математика, информатика и русский язык. Уравнение, неравенство, "
+    "логарифм, производная, вероятность, планиметрия, стереометрия, ОДЗ, система счисления, "
+    "алгоритм, блок-схема, рекурсия, теория игр, орфография, пунктуация, паронимы, сочинение.",
+)
 
 # Голоса: id -> описание (voice design) / референс.
 # Атрибуты instruct: gender, age, pitch, style; см. docs/voice-design.md.
@@ -250,6 +258,7 @@ class Engine:
         self.max_len = 1024
         self.asr_ready = False
         self.asr_error = None
+        self.asr_prompt_ids = None
 
     def load(self):
         os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
@@ -303,6 +312,22 @@ class Engine:
             self.asr_ready = True
             self.asr_error = None
             log(f"ASR готов за {time.time() - t0:.1f} с ({ASR_MODEL})")
+            # промпт-словарь Whisper (domain terms) — готовим один раз при загрузке
+            self.asr_prompt_ids = None
+            if ASR_PROMPT:
+                try:
+                    tok = getattr(self.model._asr_pipe, "tokenizer", None)
+                    if tok is not None:
+                        ids = tok.get_prompt_ids(ASR_PROMPT, return_tensors="pt")
+                        if not torch.is_tensor(ids):
+                            ids = torch.tensor(ids, dtype=torch.long)
+                        ids = ids.reshape(-1)
+                        dev = getattr(getattr(self.model._asr_pipe, "model", None), "device", None) or self.device
+                        self.asr_prompt_ids = ids.to(dev)
+                        log(f"ASR: словарь-подсказка {self.asr_prompt_ids.numel()} токенов")
+                except Exception as e:
+                    self.asr_prompt_ids = None
+                    log(f"WARN: промпт ASR не подготовлен ({type(e).__name__}: {e})")
             # первый вызов Whisper всегда медленный (ленивая инициализация ядер) —
             # прогреваем на тихой синтетике, чтобы первая реплика не ждала ~8 с
             try:
@@ -336,12 +361,25 @@ class Engine:
         peak = float(np.max(np.abs(x))) if x.size else 0.0
         if peak < 1e-4:
             return ""
+        # тихий микрофон: подтягиваем уровень (не более ×8) — Whisper так устойчивее
+        if peak < 0.5:
+            x = (x * min(8.0, 0.9 / peak)).astype(np.float32)
         with self.lock:
             t0 = time.time()
             pipe = self.model._asr_pipe
+            gen_kwargs = {"language": ASR_LANG, "task": "transcribe"}
+            if self.asr_prompt_ids is not None:
+                gen_kwargs["prompt_ids"] = self.asr_prompt_ids
+            dur_probe = x.size / 16000.0
+            extra = {}
+            # Whisper принимает за один проход не больше 30 с; для длинной реплики
+            # включаем long-form с временными метками (иначе pipeline падает с 413)
+            if dur_probe > 29.5:
+                extra["return_timestamps"] = True
             out = pipe(
                 {"array": x, "sampling_rate": 16000},
-                generate_kwargs={"language": ASR_LANG, "task": "transcribe"},
+                generate_kwargs=gen_kwargs,
+                **extra,
             )
             text = (out.get("text") or "").strip() if isinstance(out, dict) else str(out).strip()
             dur = x.size / 16000.0

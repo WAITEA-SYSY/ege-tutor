@@ -132,7 +132,7 @@ const rootFiles = [
 ];
 for (const f of rootFiles) if (existsSync(join(ROOT, f))) copyFile(join(ROOT, f), f);
 
-for (const d of ['public', 'banks', 'lib', 'launcher', 'docs']) {
+for (const d of ['public', 'banks', 'solutions', 'lib', 'launcher', 'docs']) {
   log('копирую ' + d + '…');
   copyTree(join(ROOT, d), join(PAYLOAD, d));
 }

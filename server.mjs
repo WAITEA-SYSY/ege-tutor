@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { MAX_NOTES, emptyProfile, levelOf, applyAssessment, profileSummary, pickBankTask, extractJson, dueReviews, answersMatch, pickTaskForTopic } from './lib/analyze.mjs';
 import { generateTasks } from './lib/generator.mjs';
 import { validateCustomTask, mergeCustomTasks } from './lib/tasks.mjs';
+import { templateContext, validateTemplates } from './lib/templates.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 7777);
@@ -125,6 +126,28 @@ function loadBanks() {
   mergeCustomTasks(BANKS, readCustomBanks());
 }
 loadBanks();
+
+// ---------- база проверенных шаблонов решений ----------
+// solutions/<subject>.json: пошаговые методы по номерам ЕГЭ, ими дополняется
+// системный промпт репетитора (и для задач банка, и для своих/фото-задач).
+const TEMPLATES = {};
+const SOLUTIONS_DIR = join(HERE, 'solutions');
+function loadTemplates() {
+  for (const k of Object.keys(TEMPLATES)) delete TEMPLATES[k];
+  if (!existsSync(SOLUTIONS_DIR)) return;
+  for (const f of readdirSync(SOLUTIONS_DIR)) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const j = JSON.parse(readFileSync(join(SOLUTIONS_DIR, f), 'utf8').replace(/^\uFEFF/, ''));
+      const errs = validateTemplates(j);
+      if (errs.length) { console.warn(`шаблоны ${f}: ${errs.join('; ')}`); continue; }
+      TEMPLATES[j.subject] = j.templates;
+    } catch (e) {
+      console.warn(`шаблоны ${f} не прочитаны: ${e.message}`);
+    }
+  }
+}
+loadTemplates();
 
 // ---------- персоны (характер + голос) ----------
 let PERSONAS = [];
@@ -658,8 +681,14 @@ const server = createServer(async (req, res) => {
         CFG = loadConfig();
         loadLocalKeys();
         loadBanks();
+        loadTemplates();
         loadPersonas();
-        return json(res, 200, { ok: true, banks: Object.keys(BANKS), personas: PERSONAS.map((p) => p.id) });
+        return json(res, 200, {
+          ok: true,
+          banks: Object.keys(BANKS),
+          templates: Object.fromEntries(Object.entries(TEMPLATES).map(([k, v]) => [k, v.length])),
+          personas: PERSONAS.map((p) => p.id),
+        });
       } catch (e) {
         return json(res, 500, { error: e.message });
       }
@@ -988,6 +1017,7 @@ const server = createServer(async (req, res) => {
       const per = personaById(persona);
       if (per && per.prompt) system += `\n\n${per.prompt}`;
       if (task) system += taskBlock(subject, task);
+      system += templateContext(subject, TEMPLATES[subject], { task, messages });
       system += bankCatalog(subject);
       system += profilePrompt();
 
