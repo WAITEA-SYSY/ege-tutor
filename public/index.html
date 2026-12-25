@@ -583,7 +583,7 @@
     <div class="local-card">
       <div class="local-head"><b>Qwen3 4B · локальная модель</b><span class="local-badge" id="localBadge">не установлена</span></div>
       <div class="local-progress" id="localProgWrap" hidden><div class="local-prog-bar" id="localProgBar"></div></div>
-      <div class="muted" id="localDetail">Скачается один раз (~2,6 ГБ), затем запускается вместе с репетитором и выбирается по умолчанию, если API-ключей нет.</div>
+      <div class="muted" id="localDetail">Скачается один раз (~2,6 ГБ), затем выбирается по умолчанию, если API-ключей нет, и запускается при первом вопросе (перед озвучкой освобождает видеопамять для голоса).</div>
       <div class="local-actions">
         <button type="button" id="localInstallBtn" class="primary">⬇ Установить локальную модель</button>
         <button type="button" id="localCancelBtn" hidden>Отменить загрузку</button>
@@ -628,7 +628,7 @@
 <script src="/vendor/katex/dist/katex.min.js"></script>
 <script src="/figure.js?v=2"></script>
 <script src="/text.js?v=2"></script>
-<script src="/mood.js?v=2"></script>
+<script src="/mood.js?v=3"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 // ---------- тема: тёплая светлая по умолчанию, тёплая тёмная по кнопке ----------
@@ -728,9 +728,10 @@ $('personaSel').addEventListener('change', () => {
 // ---------- чиби-аватар персонажа (Цундере, Сенсей) ----------
 // Показываем для персон из AVATAR_PERSONAS: у них есть спрайты public/avatars/<persona>.
 const AVATAR_PERSONAS = ['tsundere', 'sensei'];
-const AVATAR_VARIANTS = 3;
 const AVATAR_MOOD_HOLD_MS = 4200;   // сильные эмоции держатся минимум ~4 с, чтобы не мелькать
-const avatarState = { active: false, persona: null, mood: 'neutral', variant: 0, layer: 0, cycleTimer: 0, relaxTimer: 0, preloadedFor: '', moodSince: 0, pendingMood: null, pendingTimer: 0 };
+// Вариант спрайта всегда один (…-1.webp): аватар не «перелистывается» сам по себе,
+// а меняется только эмоцией по реплике и персонажем при смене голоса.
+const avatarState = { active: false, persona: null, mood: 'neutral', layer: 0, relaxTimer: 0, preloadedFor: '', moodSince: 0, pendingMood: null, pendingTimer: 0 };
 // Серия тычков: 100 подряд без паузы дольше POKE_BREAK_MS — и персонаж захлопнет окно.
 // Счётчик живёт только в памяти: пауза или перезагрузка сбрасывают серию.
 const POKE_BREAK_MS = 2000;
@@ -738,6 +739,9 @@ const pokeState = { combo: 0, comboTimer: 0, bubbleTimer: 0, jiggleTimer: 0, don
 try { localStorage.removeItem('tsunPokeTotal'); } catch {}
 
 function avatarPersona() {
+  // Аватар привязан к голосу: какой голос TTS говорит — такой и персонаж.
+  // Голос narrator (обычная персона) своего аватара не имеет.
+  if (typeof avatarPersonaForVoice === 'function') return avatarPersonaForVoice(curVoiceId());
   return AVATAR_PERSONAS.includes(personaId) ? personaId : null;
 }
 function avatarReducedMotion() {
@@ -761,7 +765,7 @@ function avatarPaint() {
   if (!a || !b) return;
   const show = avatarState.layer === 0 ? a : b;
   const hide = avatarState.layer === 0 ? b : a;
-  avatarSetSrc(show, avatarSrc(avatarState.mood, avatarState.variant + 1));
+  avatarSetSrc(show, avatarSrc(avatarState.mood, 1));
   show.classList.add('on');
   hide.classList.remove('on');
   if (dock) {
@@ -790,27 +794,9 @@ function avatarPreload() {
   if (avatarState.preloadedFor === avatarState.persona) return;
   avatarState.preloadedFor = avatarState.persona;
   for (const emo of AVATAR_EMOTIONS) {
-    for (let v = 1; v <= AVATAR_VARIANTS; v++) {
-      const im = new Image();
-      im.src = avatarSrc(emo, v);
-    }
+    const im = new Image();
+    im.src = avatarSrc(emo, 1);
   }
-}
-function avatarStopCycle() {
-  if (avatarState.cycleTimer) { clearTimeout(avatarState.cycleTimer); avatarState.cycleTimer = 0; }
-}
-function avatarScheduleCycle(delay) {
-  avatarStopCycle();
-  if (!avatarState.active || avatarReducedMotion()) return;
-  const wait = delay != null ? delay : ([10000, 12000, 14000][avatarState.variant % AVATAR_VARIANTS] || 11000);
-  avatarState.cycleTimer = setTimeout(() => {
-    avatarState.cycleTimer = 0;
-    if (!avatarState.active || document.hidden) { if (avatarState.active) avatarScheduleCycle(2500); return; }
-    avatarState.variant = (avatarState.variant + 1) % AVATAR_VARIANTS;
-    avatarState.layer = 1 - avatarState.layer;
-    avatarPaint();
-    avatarScheduleCycle();
-  }, wait);
 }
 function avatarScheduleRelax() {
   if (avatarState.relaxTimer) { clearTimeout(avatarState.relaxTimer); avatarState.relaxTimer = 0; }
@@ -859,10 +845,8 @@ function setAvatarMood(mood, { force = false, immediate = false } = {}) {
   avatarState.mood = mood;
   avatarState.moodSince = now;
   if (changed || force) {
-    avatarState.variant = 0;
     avatarState.layer = 1 - avatarState.layer;
     avatarPaint();
-    avatarScheduleCycle(9000);
   }
   avatarScheduleRelax();
 }
@@ -875,7 +859,6 @@ function syncAvatarPersona({ reset = false } = {}) {
   if (should && (!avatarState.active || switched)) {
     // включаем аватар или переключаем персонажа (Цундере ↔ Сенсей)
     if (avatarState.active) {
-      avatarStopCycle();
       if (avatarState.relaxTimer) { clearTimeout(avatarState.relaxTimer); avatarState.relaxTimer = 0; }
       clearPendingAvatarMood();
       if (pokeState.comboTimer) { clearTimeout(pokeState.comboTimer); pokeState.comboTimer = 0; }
@@ -887,7 +870,6 @@ function syncAvatarPersona({ reset = false } = {}) {
     avatarState.mood = 'neutral';
     avatarState.moodSince = Date.now();
     clearPendingAvatarMood();
-    avatarState.variant = 0;
     avatarState.layer = 1;
     pokeState.combo = 0;
     $('avatarFrameA')?.classList.remove('on');
@@ -897,12 +879,10 @@ function syncAvatarPersona({ reset = false } = {}) {
     document.body.classList.add('has-avatar');
     avatarPaint();
     avatarPreload();
-    avatarScheduleCycle(9000);
   } else if (!should && avatarState.active) {
     avatarState.active = false;
     avatarState.persona = null;
     avatarState.preloadedFor = '';
-    avatarStopCycle();
     clearPendingAvatarMood();
     hideAvatarSay();
     if (pokeState.comboTimer) { clearTimeout(pokeState.comboTimer); pokeState.comboTimer = 0; }
@@ -1018,11 +998,7 @@ $('tsunReopen')?.addEventListener('click', () => {
   if (avatarState.active) setAvatarMood('neutral', { force: true });
   $('input')?.focus();
 });
-document.addEventListener('visibilitychange', () => {
-  if (!avatarState.active) return;
-  if (document.hidden) avatarStopCycle();
-  else avatarScheduleCycle(1800);
-});
+
 
 // ---------- предметы ----------
 function renderSubjects() {

@@ -58,7 +58,52 @@ let CFG = loadConfig();
 loadLocalKeys();
 const PROVIDERS = JSON.parse(readFileSync(join(HERE, 'providers.json'), 'utf8'));
 const localLlm = createLocalLlm({ appDir: HERE, port: Number(process.env.LOCAL_LLM_PORT || 7790) });
-const ttsModels = createTtsModels({ appDir: HERE, onInstalled: () => { ttsLoadModels().catch(() => {}); } });
+const ttsModels = createTtsModels({ appDir: HERE, onInstalled: () => { releaseVramForTts().then(() => ttsLoadModels()).catch(() => {}); } });
+
+// ---------- сосуществование локальной LLM и TTS на одной видеокарте ----------
+// Qwen3 4B (llama.cpp, ~4,3 ГБ VRAM) и пик OmniVoice (~7,5 ГБ) вместе не
+// помещаются в 12 ГБ. Поэтому локальная LLM запускается лениво (только когда
+// её реально выбрали для ответа), а перед синтезом речи мы её останавливаем
+// и освобождаем видеопамять; при следующем вопросе она поднимется заново.
+let localLlmActive = 0; // сколько запросов к локальной LLM сейчас в работе
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function localLlmRelease() { if (localLlmActive > 0) localLlmActive--; }
+
+// Обёртка над потоковым ответом llama-server: decrement счётчика, когда тело
+// ответа дочитано (или соединение оборвано).
+function wrapLocalBody(r, release) {
+  const reader = r.body.getReader();
+  const body = new ReadableStream({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) { release(); controller.close(); }
+        else controller.enqueue(value);
+      } catch (e) { release(); controller.error(e); }
+    },
+    cancel(reason) { release(); return reader.cancel(reason).catch(() => {}); },
+  });
+  return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers });
+}
+
+// Перед TTS/ASR: дождаться завершения активных запросов к локальной LLM
+// (генерацию не обрываем) и остановить llama-server, чтобы освободить VRAM.
+async function releaseVramForTts() {
+  try {
+    if (!localLlm.isInstalled()) return;
+    const st = localLlm.status();
+    if (!st.engine?.running && !st.engine?.starting) return;
+    const deadline = Date.now() + 20000;
+    while (localLlmActive > 0 && Date.now() < deadline) await sleep(150);
+    if (localLlmActive > 0) return; // модель ещё генерирует — не трогаем
+    const t0 = Date.now();
+    await localLlm.stop();
+    await sleep(250); // Windows освобождает видеопамять чуть дольше убийства процесса
+    console.log(`[tts] локальная модель остановлена перед голосом (${Date.now() - t0} мс) — видеопамять свободна`);
+  } catch (e) {
+    console.warn('[tts] не удалось освободить видеопамять: ' + e.message);
+  }
+}
 
 function providerFor(id) {
   if (id === LOCAL_PROVIDER) {
@@ -489,51 +534,68 @@ async function providerEndpoint(providerId) {
 }
 
 async function streamChat({ providerId, model, messages }) {
-  const p = await providerEndpoint(providerId);
-  if (!p) throw new Error(`провайдер ${providerId} не настроен`);
+  const isLocal = providerId === LOCAL_PROVIDER;
+  if (isLocal) localLlmActive++;
+  let released = false;
+  const release = () => { if (!released) { released = true; localLlmRelease(); } };
+  let r;
+  try {
+    const p = await providerEndpoint(providerId);
+    if (!p) throw new Error(`провайдер ${providerId} не настроен`);
 
-  const r = await fetch(`${p.baseURL}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.apiKey}` },
-    // 3000, а не 1200: у Gemini «размышления» тоже едят лимит, из-за чего
-    // ответы обрывались на полуслове или приходили пустыми
-    body: JSON.stringify({ model, messages, stream: true, temperature: 0.3, max_tokens: 3000 }),
-  });
+    r = await fetch(`${p.baseURL}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.apiKey}` },
+      // 3000, а не 1200: у Gemini «размышления» тоже едят лимит, из-за чего
+      // ответы обрывались на полуслове или приходили пустыми
+      body: JSON.stringify({ model, messages, stream: true, temperature: 0.3, max_tokens: 3000 }),
+    });
 
-  if (!r.ok) {
-    const body = await r.text().catch(() => '');
-    const err = new Error(`${r.status} ${body.slice(0, 200)}`);
-    err.status = r.status;
-    throw err;
+    if (!r.ok) {
+      const body = await r.text().catch(() => '');
+      const err = new Error(`${r.status} ${body.slice(0, 200)}`);
+      err.status = r.status;
+      throw err;
+    }
+  } catch (e) {
+    release();
+    throw e;
   }
-  return r;
+  if (!isLocal) { release(); return r; }
+  return r.body ? wrapLocalBody(r, release) : (release(), r);
 }
 
 // ---------- оценка решения задачи (модель-методист) ----------
 async function askOnce({ providerId, model, system, user, maxTokens = 800, temperature = 0 }) {
-  const p = await providerEndpoint(providerId);
-  if (!p) throw new Error(`провайдер ${providerId} не настроен`);
-  const r = await fetch(`${p.baseURL}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.apiKey}` },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-      stream: false,
-      temperature,
-      max_tokens: maxTokens,
-    }),
-    signal: AbortSignal.timeout(90000),
-  });
-  if (!r.ok) {
-    const t = await r.text().catch(() => '');
-    throw new Error(`${r.status} ${t.slice(0, 160)}`);
+  const isLocal = providerId === LOCAL_PROVIDER;
+  if (isLocal) localLlmActive++;
+  try {
+    const p = await providerEndpoint(providerId);
+    if (!p) throw new Error(`провайдер ${providerId} не настроен`);
+    const r = await fetch(`${p.baseURL}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.apiKey}` },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+        stream: false,
+        temperature,
+        max_tokens: maxTokens,
+      }),
+      signal: AbortSignal.timeout(90000),
+    });
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      throw new Error(`${r.status} ${t.slice(0, 160)}`);
+    }
+    const j = await r.json();
+    return j.choices?.[0]?.message?.content || '';
+  } finally {
+    if (isLocal) localLlmRelease();
   }
-  const j = await r.json();
-  return j.choices?.[0]?.message?.content || '';
 }
 
 const ASSESS_SYS =
@@ -708,8 +770,12 @@ const server = createServer(async (req, res) => {
         PROVIDERS.map(async (m) => {
           if (m.provider === LOCAL_PROVIDER) {
             if (!localLlm.isInstalled()) return { ...m, ok: false, reason: 'не установлена' };
-            const ping = await localLlm.pingModel();
-            return { ...m, ok: !!ping.ok, reason: ping.ok ? undefined : (ping.reason || 'не отвечает'), backend: ping.backend };
+            // не запускаем локальную модель из проверки здоровья: она стартует
+            // лениво, только когда её реально выбрали для ответа (иначе занимает
+            // видеопамять, нужную TTS)
+            const st = localLlm.status();
+            if (st.state === 'engine_error') return { ...m, ok: false, reason: (st.error || 'не запускается').slice(0, 140) };
+            return { ...m, ok: true, backend: st.backend || undefined };
           }
           const p = providerFor(m.provider);
           if (!p) return { ...m, ok: false, reason: 'нет ключа' };
@@ -978,6 +1044,7 @@ const server = createServer(async (req, res) => {
 
     // попросить TTS-сервис загрузить модель из tts/models (если он ждал модели)
     if (path === '/api/tts/load' && req.method === 'POST') {
+      await releaseVramForTts();
       const r = await ttsLoadModels();
       return json(res, r.ok ? 200 : 502, r);
     }
@@ -1003,6 +1070,7 @@ const server = createServer(async (req, res) => {
       try { audio = await readRaw(req); } catch (e) { return json(res, 413, { error: e.message }); }
       if (!audio.length) return json(res, 400, { error: 'пустое аудио' });
       try {
+        await releaseVramForTts();
         const text = await asrTranscribe(audio);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(text);
@@ -1017,6 +1085,7 @@ const server = createServer(async (req, res) => {
       const text = String(payload.text || '').trim();
       if (!text) return json(res, 400, { error: 'пустой текст' });
       try {
+        await releaseVramForTts();
         const wav = await ttsSpeak({
           text: text.slice(0, 2000),
           voice: payload.voice || 'narrator',
@@ -1254,8 +1323,9 @@ server.listen(PORT, HOST, () => {
   console.log(`  банков: ${Object.values(BANKS).map((b) => `${b.subject} (${b.tasks.length})`).join(', ')}\n`);
 });
 
-// Локальная модель стартует вместе с сервером, если уже установлена.
-localLlm.init();
+// Локальная модель НЕ стартует вместе с сервером: она запускается лениво при
+// первом запросе к провайдеру local, чтобы не занимать видеопамять, пока
+// пользователь работает с облачной моделью или TTS.
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => { localLlm.shutdownSync(); ttsModels.shutdownSync(); process.exit(0); });
 }

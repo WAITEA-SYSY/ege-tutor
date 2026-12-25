@@ -10,6 +10,7 @@ const {
   AVATAR_EMOTIONS, AVATAR_PERSONAS, SENSEI_READY, SENSEI_FALLBACK,
   detectUserEmotion, detectAssistantEmotion,
   pickReplyMood, moodForScore, avatarPath, emotionLabel,
+  VOICE_AVATAR, avatarPersonaForVoice,
 } = mood;
 
 test('mood: эмоции ученика распознаются', () => {
@@ -102,6 +103,18 @@ test('mood: аватар Сенсея — свой путь, подписи и �
   for (const [emo, fb] of Object.entries(SENSEI_FALLBACK)) {
     if (!SENSEI_READY.includes(emo)) assert.equal(avatarPath(emo, 2, 'sensei'), `/avatars/sensei/${fb}-2.webp`);
   }
+});
+
+test('mood: аватар привязан к голосу (голос → персонаж)', () => {
+  assert.equal(avatarPersonaForVoice('synth'), 'tsundere');
+  assert.equal(avatarPersonaForVoice('anime'), 'tsundere');
+  assert.equal(avatarPersonaForVoice('tsundere'), 'tsundere');
+  assert.equal(avatarPersonaForVoice('sensei'), 'sensei');
+  assert.equal(avatarPersonaForVoice('narrator'), null, 'у обычного голоса своего аватара нет');
+  assert.equal(avatarPersonaForVoice(''), null);
+  assert.equal(avatarPersonaForVoice(undefined), null);
+  assert.equal(avatarPersonaForVoice('toString'), null, 'не ловим свойства прототипа');
+  assert.deepEqual(Object.keys(VOICE_AVATAR).sort(), ['anime', 'sensei', 'synth', 'tsundere']);
 });
 
 test('mood: спрайты Сенсея на месте (готовые эмоции и запасные)', () => {

@@ -139,14 +139,17 @@ def to_wav_bytes(samples, sr):
     return buf.getvalue()
 
 
-def apply_rate(samples, rate):
-    """Линейная передискретизация (без изменения тона)."""
-    if not rate or abs(float(rate) - 1.0) < 0.01:
-        return samples
-    x = np.asarray(samples, dtype=np.float32).reshape(-1)
-    n_out = max(1, int(round(len(x) / float(rate))))
-    idx = np.linspace(0, len(x) - 1, n_out)
-    return np.interp(idx, np.arange(len(x)), x).astype(np.float32)
+def free_cuda_cache():
+    """Вернуть драйверу свободные блоки CUDA после генерации.
+
+    Без этого PyTorch держит в резерве ~7,5 ГБ (пик на длинной фразе), и
+    локальной LLM (llama.cpp, ~4,3 ГБ) уже не хватает видеопамяти.
+    """
+    if torch.cuda.is_available():
+        try:
+            torch.cuda.empty_cache()
+        except Exception:
+            pass
 
 
 # --- проставление ударений (чтобы OmniVoice не «плавал» на сложных словах) ---
@@ -420,11 +423,14 @@ class Engine:
             # включаем long-form с временными метками (иначе pipeline падает с 413)
             if dur_probe > 29.5:
                 extra["return_timestamps"] = True
-            out = pipe(
-                {"array": x, "sampling_rate": 16000},
-                generate_kwargs=gen_kwargs,
-                **extra,
-            )
+            try:
+                out = pipe(
+                    {"array": x, "sampling_rate": 16000},
+                    generate_kwargs=gen_kwargs,
+                    **extra,
+                )
+            finally:
+                free_cuda_cache()
             text = (out.get("text") or "").strip() if isinstance(out, dict) else str(out).strip()
             dur = x.size / 16000.0
             log(
@@ -478,7 +484,10 @@ class Engine:
         kwargs["speed"] = float(rate or 1.0)
 
         t0 = time.time()
-        audio = self.model.generate(text=text, **kwargs)
+        try:
+            audio = self.model.generate(text=text, **kwargs)
+        finally:
+            free_cuda_cache()
         wav = np.asarray(audio[0], dtype=np.float32).reshape(-1)
         dur = len(wav) / self.sr
         log(
@@ -642,6 +651,8 @@ def main():
                     rate = float(p.get("speed") or 1.0)
                     if voice not in VOICE_SPECS:
                         voice = "narrator"
+                    # скорость учитывает сам OmniVoice (speed= в generate) —
+                    # повторно растягивать wav через apply_rate не нужно
                     wav, sr = ENGINE.synthesize(
                         text[:2000],
                         voice=voice,
@@ -650,7 +661,6 @@ def main():
                         num_step=p.get("num_step"),
                         guidance=p.get("guidance"),
                     )
-                    wav = apply_rate(wav, rate)
                     return self._send(200, to_wav_bytes(wav, sr), "audio/wav")
                 if self.path.startswith("/asr"):
                     if not ENGINE.asr_ready:

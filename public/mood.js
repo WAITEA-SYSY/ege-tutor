@@ -37,6 +37,19 @@
   };
   // Аватары есть у Цундере и Сенсея; у Обычного — нет.
   const AVATAR_PERSONAS = ['tsundere', 'sensei'];
+  // Аватар привязан к голосу: у каждого голоса TTS — свой персонаж.
+  // (tsundere-персона говорит голосом synth/anime/tsundere, сенсей — sensei,
+  //  обычная — narrator; для narrator аватара нет.)
+  const VOICE_AVATAR = {
+    synth: 'tsundere',
+    anime: 'tsundere',
+    tsundere: 'tsundere',
+    sensei: 'sensei',
+  };
+  function avatarPersonaForVoice(voiceId) {
+    const id = String(voiceId || '').toLowerCase();
+    return Object.prototype.hasOwnProperty.call(VOICE_AVATAR, id) ? VOICE_AVATAR[id] : null;
+  }
   // Пока для Сенсея готовы не все эмоции: недостающие временно показывают ближайший спрайт.
   // Когда будут готовы pout/anger/caring, просто добавим их в SENSEI_READY.
   const SENSEI_READY = [
@@ -140,6 +153,8 @@
 
   root.AVATAR_EMOTIONS = EMOTIONS;
   root.AVATAR_PERSONAS = AVATAR_PERSONAS;
+  root.VOICE_AVATAR = VOICE_AVATAR;
+  root.avatarPersonaForVoice = avatarPersonaForVoice;
   root.SENSEI_READY = SENSEI_READY;
   root.SENSEI_FALLBACK = SENSEI_FALLBACK;
   root.detectUserEmotion = detectUserEmotion;
