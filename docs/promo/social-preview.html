@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    position: relative;
+    background: #1a120e;
+    color: #f7eadc;
+    font-family: "Segoe UI", "Inter", Arial, sans-serif;
+  }
+  .bg-glow-a { position: absolute; left: -140px; top: -180px; width: 720px; height: 720px; background: radial-gradient(circle, rgba(236,132,88,.32), transparent 65%); }
+  .bg-glow-b { position: absolute; right: -120px; bottom: -240px; width: 760px; height: 760px; background: radial-gradient(circle, rgba(244,190,120,.20), transparent 65%); }
+  .bg-lines { position: absolute; inset: 0; background-image: radial-gradient(rgba(247,234,220,.055) 1px, transparent 1px); background-size: 22px 22px; opacity: .55; }
+  .frame { position: absolute; inset: 0; padding: 44px 56px; display: flex; gap: 24px; }
+  .left { position: relative; z-index: 2; width: 565px; display: flex; flex-direction: column; justify-content: center; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 7px 14px; border-radius: 999px; background: rgba(236,132,88,.14); border: 1px solid rgba(236,132,88,.42); color: #f6b28e; font-size: 15px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+  .pill i { width: 8px; height: 8px; border-radius: 50%; background: #f08a56; box-shadow: 0 0 12px #f08a56; display: inline-block; }
+  h1 { margin: 18px 0 0; font-size: 76px; line-height: .96; font-weight: 800; letter-spacing: -2.5px; color: #fff4e8; }
+  h2 { margin: 10px 0 0; font-size: 38px; line-height: 1.08; font-weight: 800; letter-spacing: -0.8px; color: #f2a273; }
+  p.sub { margin: 18px 0 0; font-size: 20px; line-height: 1.38; color: #d8c2ae; max-width: 540px; }
+  p.sub b { color: #f7eadc; font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 24px; }
+  .chip { padding: 8px 13px; border-radius: 11px; background: rgba(255,244,232,.055); border: 1px solid rgba(255,244,232,.15); font-size: 15px; font-weight: 600; color: #ecd8c4; }
+  .foot { margin-top: 24px; font-size: 14px; color: #a98f7a; letter-spacing: .02em; }
+  .right { position: relative; z-index: 2; flex: 1; }
+  .stage { position: absolute; inset: 0; }
+  .avatar-card { position: absolute; bottom: 14px; display: flex; align-items: flex-end; justify-content: center; }
+  .sensei-wrap { right: 188px; width: 320px; height: 520px; }
+  .tsun-wrap { right: 0px; width: 252px; height: 430px; }
+  .avatar-card img { max-height: 100%; max-width: 100%; filter: drop-shadow(0 18px 26px rgba(0,0,0,.55)); }
+  .avatar-card::before { content: ''; position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); width: 86%; height: 110px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(240,138,86,.28), transparent 70%); z-index: 0; }
+  .avatar-card img { position: relative; z-index: 2; }
+  .bubble { position: absolute; z-index: 5; padding: 10px 15px; border-radius: 16px; background: #f7eadc; color: #2b1b13; font-size: 17px; font-weight: 700; white-space: nowrap; box-shadow: 0 12px 26px rgba(0,0,0,.4); }
+  .bubble::after { content: ''; position: absolute; bottom: -7px; right: 26px; width: 14px; height: 14px; background: #f7eadc; transform: rotate(45deg); border-bottom-right-radius: 3px; }
+  .b-sensei { top: 22px; right: 292px; }
+  .b-tsun { top: 34px; right: 8px; background: #f3c4d5; color: #4a1f31; }
+  .b-tsun::after { background: #f3c4d5; right: 92px; }
+  .tag { position: absolute; z-index: 5; padding: 7px 12px; border-radius: 999px; font-size: 14px; font-weight: 700; background: rgba(30,21,16,.82); border: 1px solid rgba(247,234,220,.2); color: #f3dcc7; backdrop-filter: blur(4px); }
+  .t1 { top: 68px; left: 0px; }
+  .t2 { top: 432px; left: 0px; }
+  .t3 { top: 84px; right: 46px; }
+  .t4 { top: 518px; right: 14px; }
+</style>
+</head>
+<body>
+  <div class="bg-glow-a"></div>
+  <div class="bg-glow-b"></div>
+  <div class="bg-lines"></div>
+  <div class="frame">
+    <div class="left">
+      <div class="pill"><i></i> Локальный ИИ-репетитор ЕГЭ</div>
+      <h1>ЕГЭ-репетитор</h1>
+      <h2>с живым ИИ-аватаром</h2>
+      <p class="sub"><b>Сенсей</b> и <b>Цундере</b> ведут по шагам, шутят, злятся и радуются вместе с тобой. У каждого — свой голос и собственный характер.</p>
+      <div class="chips">
+        <span class="chip">🎭 13 эмоций × 3 варианта</span>
+        <span class="chip">🔊 нейро-TTS голосом</span>
+        <span class="chip">🎤 голосовой ввод</span>
+        <span class="chip">📐 чертежи и пробник</span>
+      </div>
+      <div class="foot">Windows · Tauri + Node · математика, информатика, русский · локально и приватно</div>
+    </div>
+    <div class="right">
+      <div class="stage">
+        <div class="tag t1">боевой настрой</div>
+        <div class="tag t2">радуется</div>
+        <div class="tag t3">смущается</div>
+        <div class="tag t4">заботится</div>
+        <div class="bubble b-sensei">Уважаю, сам дошёл!</div>
+        <div class="bubble b-tsun">Н-не говори ерунды!</div>
+        <div class="avatar-card sensei-wrap"><img src="../../public/avatars/sensei/determined-1.webp" alt=""></div>
+        <div class="avatar-card tsun-wrap"><img src="../../public/avatars/tsundere/embarrassment-1.webp" alt=""></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
