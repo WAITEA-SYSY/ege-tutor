@@ -5,5 +5,6 @@
   { "provider": "tokenharbor", "model": "mimo-v2.6-flash:free",         "label": "MiMo V2.6 Flash",           "vision": true,  "note": "видит фото, лёгкая модель" },
   { "provider": "gemini",      "model": "gemini-3.1-flash-lite",        "label": "Gemini 3.1 Flash Lite",     "vision": true,  "note": "резерв" },
   { "provider": "bansos",      "model": "deepseek-v4.1-flash-1017",     "label": "DeepSeek V4.1 (BANSOS)",    "vision": false, "note": "только текст" },
-  { "provider": "llm7",        "model": "gpt-oss:20b",                  "label": "GPT-OSS 20B",               "vision": false, "note": "последний резерв, только текст" }
+  { "provider": "llm7",        "model": "gpt-oss:20b",                  "label": "GPT-OSS 20B",               "vision": false, "note": "последний резерв, только текст" },
+  { "provider": "local",       "model": "qwen3-4b-instruct-2507",       "label": "Qwen3 4B (локальная)",      "vision": false, "note": "работает без ключа и интернета: ставится в настройках" }
 ]

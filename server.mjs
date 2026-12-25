@@ -12,6 +12,7 @@ import { MAX_NOTES, emptyProfile, levelOf, applyAssessment, profileSummary, pick
 import { generateTasks } from './lib/generator.mjs';
 import { validateCustomTask, mergeCustomTasks } from './lib/tasks.mjs';
 import { templateContext, validateTemplates } from './lib/templates.mjs';
+import { createLocalLlm, LOCAL_PROVIDER } from './lib/local-llm.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 7777);
@@ -55,8 +56,14 @@ function loadLocalKeys() {
 let CFG = loadConfig();
 loadLocalKeys();
 const PROVIDERS = JSON.parse(readFileSync(join(HERE, 'providers.json'), 'utf8'));
+const localLlm = createLocalLlm({ appDir: HERE, port: Number(process.env.LOCAL_LLM_PORT || 7790) });
 
 function providerFor(id) {
+  if (id === LOCAL_PROVIDER) {
+    return localLlm.isInstalled()
+      ? { baseURL: localLlm.baseURL, apiKey: localLlm.apiKey }
+      : null;
+  }
   const local = LOCAL_KEYS.providers?.[id];
   const localBase = (local?.baseURL || DEFAULT_BASE_URLS[id] || '').replace(/\/$/, '');
   if (localBase && local?.apiKey) return { baseURL: localBase, apiKey: local.apiKey };
@@ -69,7 +76,7 @@ function providerFor(id) {
 }
 
 function keysList() {
-  const ids = [...new Set(PROVIDERS.map((m) => m.provider))];
+  const ids = [...new Set(PROVIDERS.map((m) => m.provider))].filter((id) => id !== LOCAL_PROVIDER);
   return ids.map((id) => {
     const local = LOCAL_KEYS.providers?.[id];
     const p = CFG.providers?.[id];
@@ -455,8 +462,16 @@ async function ttsSpeak({ text, voice, speed, instruct }) {
   return Buffer.from(await r.arrayBuffer());
 }
 
+async function providerEndpoint(providerId) {
+  if (providerId === LOCAL_PROVIDER) {
+    await localLlm.ensureReady();
+    return { baseURL: localLlm.baseURL, apiKey: localLlm.apiKey };
+  }
+  return providerFor(providerId);
+}
+
 async function streamChat({ providerId, model, messages }) {
-  const p = providerFor(providerId);
+  const p = await providerEndpoint(providerId);
   if (!p) throw new Error(`провайдер ${providerId} не настроен`);
 
   const r = await fetch(`${p.baseURL}/chat/completions`, {
@@ -478,7 +493,7 @@ async function streamChat({ providerId, model, messages }) {
 
 // ---------- оценка решения задачи (модель-методист) ----------
 async function askOnce({ providerId, model, system, user, maxTokens = 800, temperature = 0 }) {
-  const p = providerFor(providerId);
+  const p = await providerEndpoint(providerId);
   if (!p) throw new Error(`провайдер ${providerId} не настроен`);
   const r = await fetch(`${p.baseURL}/chat/completions`, {
     method: 'POST',
@@ -641,13 +656,43 @@ const server = createServer(async (req, res) => {
   try {
     // ----- модели -----
     if (path === '/api/providers') {
-      const list = PROVIDERS.map((m) => ({ ...m, configured: !!providerFor(m.provider) }));
-      return json(res, 200, { models: list });
+      const list = PROVIDERS.map((m) => ({ ...m, configured: !!providerFor(m.provider), local: m.provider === LOCAL_PROVIDER }));
+      return json(res, 200, { models: list, local: localLlm.status() });
+    }
+
+    if (path === '/api/local/status' && req.method === 'GET') {
+      return json(res, 200, localLlm.status());
+    }
+
+    if (path === '/api/local/install' && req.method === 'POST') {
+      return json(res, 200, { ok: true, status: localLlm.startInstall() });
+    }
+
+    if (path === '/api/local/cancel' && req.method === 'POST') {
+      return json(res, 200, { ok: true, status: localLlm.cancelInstall() });
+    }
+
+    if (path === '/api/local/uninstall' && req.method === 'POST') {
+      try {
+        return json(res, 200, { ok: true, status: await localLlm.uninstall() });
+      } catch (e) {
+        return json(res, 409, { error: e.message, status: localLlm.status() });
+      }
+    }
+
+    if (path === '/api/local/check' && req.method === 'POST') {
+      const ping = await localLlm.pingModel();
+      return json(res, 200, { ...ping, status: localLlm.status() });
     }
 
     if (path === '/api/health') {
       const results = await Promise.all(
         PROVIDERS.map(async (m) => {
+          if (m.provider === LOCAL_PROVIDER) {
+            if (!localLlm.isInstalled()) return { ...m, ok: false, reason: 'не установлена' };
+            const ping = await localLlm.pingModel();
+            return { ...m, ok: !!ping.ok, reason: ping.ok ? undefined : (ping.reason || 'не отвечает'), backend: ping.backend };
+          }
           const p = providerFor(m.provider);
           if (!p) return { ...m, ok: false, reason: 'нет ключа' };
           const ctrl = new AbortController();
@@ -1002,7 +1047,7 @@ const server = createServer(async (req, res) => {
       const primary = start >= 0 ? PROVIDERS[start] : null;
 
       const order = [];
-      if (primary) order.push(primary);
+      if (primary && (!hasImage || primary.vision)) order.push(primary);
       if (allowFallback) {
         for (const m of PROVIDERS) {
           if (m === primary) continue;
@@ -1010,7 +1055,12 @@ const server = createServer(async (req, res) => {
           order.push(m);
         }
       }
-      if (order.length === 0) return json(res, 400, { error: `неизвестная модель: ${modelId}` });
+      if (order.length === 0) {
+        const msg = hasImage
+          ? 'Для фото нужна vision-модель: добавьте API-ключ в настройках (например, Gemini) — локальная модель понимает только текст.'
+          : (primary ? `модель ${primary.label} не настроена — проверьте ключ или установите локальную модель` : `неизвестная модель: ${modelId}`);
+        return json(res, 400, { error: msg });
+      }
 
       const task = taskId ? BANKS[subject]?.tasks?.find((t) => t.id === taskId) : null;
       let system = PROMPTS[subject] || PROMPTS.math;
@@ -1116,7 +1166,7 @@ const server = createServer(async (req, res) => {
         }
       }
 
-      send({ type: 'error', error: 'все провайдеры отказали — проверь ключи в opencode.json' });
+      send({ type: 'error', error: 'ни одна модель не ответила — проверьте ключи в настройках или установите локальную модель' });
       return res.end();
     }
 
@@ -1157,5 +1207,14 @@ server.listen(PORT, HOST, () => {
   console.log(`\n  ЕГЭ-репетитор: http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}`);
   console.log(`  ключи: ${OPENCODE_CFG}`);
   console.log(`  моделей: ${PROVIDERS.length}, настроено: ${PROVIDERS.filter((m) => providerFor(m.provider)).length}`);
+  const lst = localLlm.status();
+  console.log(`  локальная модель: ${lst.installed ? 'установлена' : 'не установлена (кнопка в настройках)'}`);
   console.log(`  банков: ${Object.values(BANKS).map((b) => `${b.subject} (${b.tasks.length})`).join(', ')}\n`);
 });
+
+// Локальная модель стартует вместе с сервером, если уже установлена.
+localLlm.init();
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => { localLlm.shutdownSync(); process.exit(0); });
+}
+process.on('exit', () => localLlm.shutdownSync());

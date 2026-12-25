@@ -5,6 +5,7 @@ data/
 tts/models/
 tts/.venv/
 tts/ov.venv/
+local-llm/
 **.venv/
 __pycache__/
 *.pyc
