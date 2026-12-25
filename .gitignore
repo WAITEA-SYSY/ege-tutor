@@ -31,3 +31,10 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# --- Rust/Tauri-окно ---
+desktop/target/
+desktop/gen/
+/ege-tutor.exe
+# --- служебные файлы агента (картинки, заметки) ---
+.opencode/

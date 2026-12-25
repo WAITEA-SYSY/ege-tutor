@@ -5,187 +5,264 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>ЕГЭ-репетитор</title>
 <link rel="manifest" href="/manifest.webmanifest" />
-<meta name="theme-color" content="#0f1115" />
+<meta name="theme-color" content="#FBF6EE" />
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('theme'); } catch (e) {}
+  document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
+})();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="Репетитор" />
 <link rel="apple-touch-icon" href="/icon-192.png" />
 <link rel="stylesheet" href="/vendor/katex/dist/katex.min.css" />
 <style>
+  /* Тёплая «бумажная» тема: светлая по умолчанию, тёплая тёмная — по кнопке. */
   :root {
-    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a303c;
-    --txt: #e7eaf0; --muted: #9aa4b6; --acc: #5b8cff; --acc2: #3ddc97; --warn: #ffb454; --err: #ff6b6b;
+    --bg: #FBF6EE; --panel: #FFFDF8; --panel2: #F4EBDF; --line: #E7D9C7;
+    --txt: #332B24; --muted: #71665B;
+    --acc: #AD4E26; --acc-hover: #96401D; --on-acc: #FFFFFF; --acc-soft: #FBE9DC; --acc-line: #EBC5AD;
+    --acc2: #2B7454; --ok-bg: #E6F2EA; --ok-line: #B9DCC9;
+    --warn: #8F5E12; --warn-bg: #FDF1DA; --warn-line: #E8CD9A;
+    --err: #B3423C; --err-bg: #FBEAE8; --err-line: #EDC0BC; --on-err: #FFFFFF;
+    --bot-bg: #FFFDF8; --user-bg: #FBEFE3; --user-line: #F0D8C2;
+    --tsun-bg: #FCE7F0; --tsun-line: #EEC0D4; --tsun-txt: #9C4468;
+    --fig-bg: #FFF9EF; --fig-line: #6B5646; --fig-pt: #AD4E26; --fig-txt: #3A3028; --fig-fill: rgba(173,78,38,.08);
+    --track: #EFE5D7; --dot-done: #D9A985;
+    --shadow-sm: 0 1px 2px rgba(84,58,32,.06);
+    --shadow: 0 1px 2px rgba(84,58,32,.05), 0 10px 30px rgba(84,58,32,.07);
+    --shadow-lg: 0 24px 60px rgba(72,48,24,.24);
+    --acc-shadow: 0 4px 12px rgba(173,78,38,.22);
+    --ring: rgba(173,78,38,.24);
+    --overlay: rgba(48,34,22,.46);
+    --avatar-shadow-c: rgba(74,52,30,.2);
+    --avatar-glow: rgba(246, 199, 154, .34);
+    --serif: Georgia, "Times New Roman", serif;
+  }
+  html[data-theme="dark"] {
+    --bg: #191512; --panel: #221D19; --panel2: #2C2620; --line: #3C332B;
+    --txt: #F2E9DE; --muted: #B5A897;
+    --acc: #E08A5E; --acc-hover: #EC9A70; --on-acc: #24140C; --acc-soft: #3A271C; --acc-line: #6A4029;
+    --acc2: #86D3AD; --ok-bg: #1F3329; --ok-line: #355444;
+    --warn: #EFB866; --warn-bg: #352819; --warn-line: #5C4526;
+    --err: #F08A80; --err-bg: #38201E; --err-line: #5E3430; --on-err: #2A1412;
+    --bot-bg: #251F1A; --user-bg: #32261D; --user-line: #4B3829;
+    --tsun-bg: #35212C; --tsun-line: #6B3E52; --tsun-txt: #F2A7C6;
+    --fig-bg: #201A15; --fig-line: #D8B994; --fig-pt: #F0B07E; --fig-txt: #F2E3D0; --fig-fill: rgba(240,176,126,.09);
+    --track: #3A322A; --dot-done: #6B4B36;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.3);
+    --shadow: 0 1px 2px rgba(0,0,0,.25), 0 12px 32px rgba(0,0,0,.35);
+    --shadow-lg: 0 24px 60px rgba(0,0,0,.55);
+    --acc-shadow: 0 4px 12px rgba(224,138,94,.22);
+    --ring: rgba(224,138,94,.3);
+    --overlay: rgba(8,6,4,.64);
+    --avatar-shadow-c: rgba(0,0,0,.48);
+    --avatar-glow: rgba(224, 138, 94, .14);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html, body { height: 100%; }
+  html, body { height: 100%; overflow: hidden; }
   body {
     margin: 0; display: flex; flex-direction: column; height: 100dvh;
     background: var(--bg); color: var(--txt);
-    font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
-    -webkit-text-size-adjust: 100%;
+    font: 15px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased;
   }
+  ::selection { background: var(--acc-soft); color: var(--txt); }
+  * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--acc-line); background-clip: padding-box; }
   header {
-    display: flex; align-items: center; gap: 10px; padding: 8px 14px;
-    padding-top: max(8px, env(safe-area-inset-top));
+    display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+    padding-top: max(10px, env(safe-area-inset-top));
     background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap;
+    box-shadow: var(--shadow-sm); position: relative; z-index: 2;
   }
-  header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .2px; white-space: nowrap; }
+  header h1 { font-family: var(--serif); font-size: 18px; margin: 0; font-weight: 700; letter-spacing: .1px; white-space: nowrap; }
   .spacer { flex: 1; }
   select, button {
     font: inherit; color: var(--txt); background: var(--panel2);
-    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease, color .15s ease, box-shadow .15s ease, transform .06s ease;
   }
-  select:hover, button:hover { border-color: #3d4657; }
+  select:hover, button:hover:not(:disabled) { border-color: var(--acc-line); background: var(--panel); }
+  button:active:not(:disabled) { transform: translateY(1px); }
   button:disabled { opacity: .45; cursor: default; }
-  button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+  :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; box-shadow: var(--acc-shadow); }
+  button.primary:hover:not(:disabled) { background: var(--acc-hover); border-color: var(--acc-hover); color: var(--on-acc); }
+  #themeBtn { padding: 7px 9px; line-height: 1.1; }
   .status { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
   .status.ok { color: var(--acc2); }
   .status.err { color: var(--err); }
   #model { max-width: 230px; }
-
-  .tabs { display: flex; gap: 4px; background: var(--panel2); padding: 3px; border-radius: 10px; border: 1px solid var(--line); }
-  .tabs button { border: 0; background: transparent; padding: 5px 10px; border-radius: 7px; font-size: 13px; white-space: nowrap; }
-  .tabs button.on { background: var(--acc); color: #fff; }
-
-  .layout { flex: 1; display: flex; min-height: 0; }
+  .tabs { display: flex; gap: 4px; background: var(--panel2); padding: 3px; border-radius: 12px; border: 1px solid var(--line); }
+  .tabs button { border: 0; background: transparent; padding: 5px 11px; border-radius: 8px; font-size: 13px; white-space: nowrap; color: var(--muted); }
+  .tabs button:hover:not(:disabled) { background: var(--panel); color: var(--txt); border-color: transparent; }
+  .tabs button.on { background: var(--acc); color: var(--on-acc); box-shadow: var(--acc-shadow); }
+  .tabs button.on:hover:not(:disabled) { background: var(--acc); color: var(--on-acc); }
+  .layout { flex: 1; display: flex; min-height: 0; position: relative; }
   aside#side {
     width: 300px; flex: 0 0 300px; background: var(--panel); border-right: 1px solid var(--line);
-    overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 16px;
+    overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 18px;
   }
-  aside h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 600; }
+  aside h3 { margin: 0 0 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); font-weight: 700; }
   #bankTitle { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   ul.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   li.task {
-    display: flex; gap: 8px; align-items: baseline; padding: 7px 9px; border-radius: 8px;
+    display: flex; gap: 8px; align-items: baseline; padding: 8px 10px; border-radius: 10px;
     border: 1px solid transparent; cursor: pointer; font-size: 13px;
+    transition: background-color .12s ease, border-color .12s ease;
   }
   li.task:hover { background: var(--panel2); }
-  li.task.active { background: #24304a; border-color: #33436b; }
+  li.task.active { background: var(--acc-soft); border-color: var(--acc-line); }
   li.task b { color: var(--acc); min-width: 34px; }
   li.task span { color: var(--txt); }
   li.empty { color: var(--muted); font-size: 12px; padding: 6px 4px; }
   .sess-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .sess-head h3 { margin: 0; flex: 1; }
-  li.sess { display: flex; gap: 6px; align-items: center; padding: 7px 9px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+  li.sess { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; transition: background-color .12s ease, border-color .12s ease; }
   li.sess:hover { background: var(--panel2); }
-  li.sess.active { background: #24304a; border-color: #33436b; }
+  li.sess.active { background: var(--acc-soft); border-color: var(--acc-line); }
   li.sess .t { flex: 1; min-width: 0; }
   li.sess .t b { display: block; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   li.sess .t small { color: var(--muted); font-size: 11px; }
-  li.sess .del { padding: 2px 6px; font-size: 12px; background: transparent; border-color: transparent; color: var(--muted); }
-  li.sess .del:hover { color: var(--err); }
-
-  main { flex: 1; overflow-y: auto; padding: 20px 16px; }
-  .wrap { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-
+  li.sess .del { padding: 2px 7px; font-size: 12px; background: transparent; border-color: transparent; color: var(--muted); }
+  li.sess .del:hover:not(:disabled) { color: var(--err); background: var(--err-bg); border-color: transparent; }
+  main { flex: 1; overflow-y: auto; padding: 22px 16px 28px; background: radial-gradient(900px 320px at 50% 0%, var(--panel) 0%, transparent 72%); }
+  .wrap { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
   .msg { display: flex; gap: 10px; }
   .msg .who {
-    width: 28px; height: 28px; border-radius: 50%; flex: 0 0 28px;
+    width: 30px; height: 30px; border-radius: 50%; flex: 0 0 30px;
     display: grid; place-items: center; font-size: 13px; font-weight: 600;
     background: var(--panel2); border: 1px solid var(--line);
   }
-  .msg.user .who { background: #24304a; border-color: #33436b; }
-  .msg.bot .who { background: #1b3a2f; border-color: #275543; }
+  .msg.user .who { background: var(--acc-soft); border-color: var(--acc-line); color: var(--acc); }
+  .msg.bot .who { background: var(--ok-bg); border-color: var(--ok-line); color: var(--acc2); }
   .bubble {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-    padding: 10px 14px; white-space: pre-wrap; word-break: break-word; max-width: 100%; min-width: 0;
+    background: var(--bot-bg); border: 1px solid var(--line); border-radius: 16px 16px 16px 5px;
+    padding: 11px 15px; white-space: pre-wrap; word-break: break-word; max-width: 100%; min-width: 0;
+    box-shadow: var(--shadow-sm); line-height: 1.6;
   }
   .bubble .body { white-space: pre-wrap; }
-  .msg.user .bubble { background: var(--panel2); }
-  .bubble img { max-width: 240px; border-radius: 8px; display: block; margin-bottom: 8px; border: 1px solid var(--line); }
+  .bubble pre { margin: 8px 0; padding: 9px 11px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; font: 13px/1.5 ui-monospace, Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
+  .bubble code { font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; font-size: .93em; }
+  .bubble ol, .bubble ul { margin: 6px 0; padding-left: 22px; }
+  .bubble li { margin: 2px 0; }
+  .msg.user .bubble { background: var(--user-bg); border-color: var(--user-line); border-radius: 16px 16px 5px 16px; }
+  .bubble img { max-width: 240px; border-radius: 10px; display: block; margin-bottom: 8px; border: 1px solid var(--line); }
   .bubble .tag { font-size: 11px; color: var(--muted); margin-top: 6px; }
   .typing::after { content: '▍'; animation: blink 1s steps(1) infinite; color: var(--acc); }
   @keyframes blink { 50% { opacity: 0; } }
-
   footer {
     background: var(--panel); border-top: 1px solid var(--line);
-    padding: 8px 14px; padding-bottom: max(8px, env(safe-area-inset-bottom));
+    padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 20px rgba(84,58,32,.05);
   }
-  .taskbar { max-width: 820px; margin: 0 auto 8px; background: #1c2740; border: 1px solid #2f4370; border-radius: 10px; padding: 7px 10px; font-size: 12px; display: flex; gap: 8px; align-items: flex-start; }
-  .taskbar .txt { flex: 1; min-width: 0; max-height: 84px; overflow-y: auto; white-space: pre-wrap; color: #cfe0ff; }
-  .taskbar .txt b { color: #fff; display: block; margin-bottom: 2px; }
-  .taskbar button { padding: 2px 7px; font-size: 12px; }
+  .taskbar { max-width: 820px; margin: 0 auto 9px; background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 14px; padding: 9px 12px; font-size: 12px; display: flex; gap: 8px; align-items: flex-start; }
+  .taskbar .txt { flex: 1; min-width: 0; max-height: 84px; overflow-y: auto; white-space: pre-wrap; color: var(--txt); }
+  .taskbar .txt b { color: var(--warn); display: block; margin-bottom: 2px; font-weight: 700; }
+  .taskbar button { padding: 3px 8px; font-size: 12px; background: var(--panel); }
+  .taskbar button:hover:not(:disabled) { background: var(--panel2); }
   .taskbar #assessBtn { white-space: nowrap; }
   .composer { max-width: 820px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
   textarea {
-    flex: 1; resize: none; font: inherit; color: var(--txt); background: var(--panel2);
-    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
-    min-height: 44px; max-height: 160px; min-width: 120px;
+    flex: 1; resize: none; font: inherit; color: var(--txt); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px;
+    min-height: 46px; max-height: 160px; min-width: 120px; box-shadow: var(--shadow-sm);
+    transition: border-color .15s ease, box-shadow .15s ease;
   }
-  textarea:focus, select:focus { outline: 2px solid #2f4f9e; outline-offset: -1px; }
+  textarea::placeholder { color: var(--muted); opacity: .85; }
+  textarea.dictating { border-color: var(--acc); box-shadow: 0 0 0 3px var(--ring); background: var(--panel); }
+  textarea:focus, select:focus, .exam-ans:focus, .form-row input:focus, .form-row textarea:focus {
+    outline: none; border-color: var(--acc); box-shadow: 0 0 0 3px var(--ring);
+  }
   .thumb { position: relative; display: inline-block; }
-  .thumb img { height: 44px; border-radius: 6px; border: 1px solid var(--line); }
+  .thumb img { height: 44px; border-radius: 10px; border: 1px solid var(--line); }
   .thumb button {
     position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0;
     border-radius: 50%; font-size: 11px; line-height: 1; display: grid; place-items: center;
   }
-  .voicebar { max-width: 820px; margin: 7px auto 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
-  .voicebar select, .voicebar button { padding: 4px 8px; font-size: 12px; }
+  .voicebar { max-width: 820px; margin: 8px auto 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .voicebar select, .voicebar button { padding: 4px 8px; font-size: 12px; border-radius: 8px; }
   .voicebar label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
   .voicebar select { max-width: 190px; }
-  .voicebar .lbl { color: var(--muted); }
-  .voicebar input[type=range] { width: 74px; accent-color: var(--acc); }
-  .tts-state { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; cursor: default; }
-  .tts-state.ok { color: #7ee2a8; border-color: #2c5f45; background: #12251c; }
+  input[type=checkbox] { accent-color: var(--acc); }
+  .tts-state { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); white-space: nowrap; cursor: default; }
+  .tts-state.ok { color: var(--acc2); border-color: var(--ok-line); background: var(--ok-bg); }
   #personaSel { max-width: 150px; font-weight: 600; color: var(--txt); }
-  .msg.bot .who.tsun { background: #3b2130; border-color: #6b3550; color: #ff9ec4; }
-  .bubble .tag { font-size: 11px; color: var(--muted); margin-top: 6px; }
-  .msg.bot.tsun .bubble { border-color: #4a2b3c; }
-  .hint { max-width: 820px; margin: 5px auto 0; font-size: 11px; color: var(--muted); }
-  .figure { margin: 10px 0 4px; display: flex; justify-content: center; background: #0e1626; border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
+  .msg.bot .who.tsun { background: var(--tsun-bg); border-color: var(--tsun-line); color: var(--tsun-txt); }
+  .msg.bot.tsun .bubble { border-color: var(--tsun-line); }
+  .hint {
+    position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 58px); transform: translateX(-50%);
+    z-index: 60; max-width: min(92vw, 560px); margin: 0; padding: 8px 14px;
+    font-size: 12px; line-height: 1.4; color: var(--txt);
+    background: var(--panel); border: 1px solid var(--acc-line); border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+  .figure { margin: 10px 0 4px; display: flex; justify-content: center; background: var(--fig-bg); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
   .figure svg { max-width: 100%; height: auto; display: block; }
-  .taskcard { margin: 9px 0 3px; border: 1px solid #2f4370; background: #141d2e; border-radius: 10px; padding: 8px 11px; }
-  .taskcard .tc-head { font-weight: 600; color: #bcd2ff; margin-bottom: 4px; font-size: 13px; }
-  .taskcard .tc-body { color: var(--txt); font-size: 14px; line-height: 1.45; }
+  .taskcard { margin: 9px 0 3px; border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 14px; padding: 10px 12px; }
+  .taskcard .tc-head { font-weight: 700; color: var(--warn); margin-bottom: 5px; font-size: 13px; }
+  .taskcard .tc-body { color: var(--txt); font-size: 14px; line-height: 1.5; }
   .taskcard .figure { margin: 8px 0 0; }
   .taskbar .tfig:empty { display: none; }
   .taskbar .tfig { flex: 0 0 auto; align-self: center; }
   .taskbar .tfig .figure { margin: 0; display: flex; width: 156px; height: 82px; padding: 3px; overflow: hidden; }
   .taskbar .tfig .figure svg { width: 100%; height: 100%; }
-
   /* ---- прогресс ученика ---- */
-  .wide-btn { width: 100%; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; text-align: left; }
-  #profBack { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 40; }
-  #profBack.open { display: block; }
-  #prof { display: none; position: fixed; inset: 0; z-index: 41; place-items: center; padding: 16px; }
-  #prof.open { display: grid; }
-  .prof-card { width: min(720px, 100%); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-  .prof-card h3 { margin: 0 0 4px; font-size: 16px; }
-  .prof-card h4 { margin: 16px 0 7px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .wide-btn { width: 100%; padding: 9px 12px; font-size: 13px; margin-bottom: 8px; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-sm); }
+  .wide-btn:hover:not(:disabled) { background: var(--acc-soft); border-color: var(--acc-line); }
+  #profBack, #examBack, #taskBack, #keysBack, #settingsBack { display: none; position: fixed; inset: 0; background: var(--overlay); z-index: 40; }
+  #profBack.open, #examBack.open, #taskBack.open, #keysBack.open, #settingsBack.open { display: block; }
+  #prof, #exam, #taskModal, #keysModal, #settingsModal { display: none; position: fixed; inset: 0; z-index: 41; place-items: center; padding: 16px; }
+  #prof.open, #exam.open, #taskModal.open, #keysModal.open, #settingsModal.open { display: grid; }
+  .settings-card .tabs { width: max-content; max-width: 100%; margin: 10px 0 2px; }
+  .settings-pane { margin-top: 12px; }
+  .settings-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .settings-row select { flex: 1 1 240px; max-width: 100%; min-width: 0; }
+  .hk-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+  .hk-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); background: var(--panel2); border-radius: 10px; flex-wrap: wrap; }
+  .hk-row.capturing { border-color: var(--acc); box-shadow: 0 0 0 3px var(--ring); }
+  .hk-name { flex: 1 1 180px; min-width: 0; font-size: 13px; }
+  .hk-key { font: 12px ui-monospace, Consolas, monospace; padding: 3px 8px; border-radius: 7px; background: var(--panel); border: 1px solid var(--line); min-width: 68px; text-align: center; white-space: nowrap; }
+  .hk-key.empty { color: var(--muted); font-family: inherit; }
+  .hk-row button { padding: 4px 8px; font-size: 12px; }
+  .prof-card, .exam-card, .modal-card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px 20px; box-shadow: var(--shadow-lg); }
+  .prof-card { width: min(720px, 100%); max-height: 88vh; overflow-y: auto; }
+  .prof-card h3 { margin: 0 0 4px; font-size: 18px; font-family: var(--serif); }
+  .prof-card h4 { margin: 16px 0 7px; font-size: 12px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
   .prof-close { float: right; padding: 3px 9px; }
   .prof-top { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
-  .prof-top .big { font-size: 30px; font-weight: 700; color: #8ef0b8; line-height: 1; }
-  .pt-row { display: grid; grid-template-columns: 1fr 120px 44px; gap: 9px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .prof-top .big { font-size: 30px; font-weight: 700; color: var(--acc2); line-height: 1; }
+  .pt-row { display: grid; grid-template-columns: 1fr 120px 44px; gap: 9px; align-items: center; margin: 7px 0; font-size: 13px; }
   .pt-row small { color: var(--muted); font-size: 11px; }
   .pt-val { text-align: right; color: var(--muted); font-size: 12px; }
-  .bar { height: 8px; border-radius: 999px; background: #22304a; overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3f6fbf, #6fd39a); }
-  .bar i.lv-weak { background: linear-gradient(90deg, #a23b4b, #e0796a); }
-  .bar i.lv-mid { background: linear-gradient(90deg, #a2803b, #e0c46a); }
-  .bar i.lv-strong { background: linear-gradient(90deg, #2f7f52, #6fd39a); }
+  .bar { height: 8px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #C98B5E, #E3B07F); }
+  .bar i.lv-weak { background: linear-gradient(90deg, #B3423C, #D9776B); }
+  .bar i.lv-mid { background: linear-gradient(90deg, #A97A2C, #D9B25A); }
+  .bar i.lv-strong { background: linear-gradient(90deg, #2B7454, #6FBF97); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #1b2537; border: 1px solid var(--line); color: #cfe0ff; }
-  .rec { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 10px; margin: 6px 0; border: 1px solid #2f4370; background: #141d2e; border-radius: 10px; font-size: 13px; }
+  .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--txt); }
+  .rec { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 9px 11px; margin: 6px 0; border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 12px; font-size: 13px; }
   .rec small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
-  .rec button { white-space: nowrap; }
+  .rec button { white-space: nowrap; background: var(--panel); }
   .prof-foot { margin-top: 18px; display: flex; justify-content: flex-end; }
-  .prof-foot .danger { color: #ffb3b3; border-color: #6b2b2b; }
-
+  .prof-foot .danger { color: var(--err); border-color: var(--err-line); background: var(--err-bg); }
   /* ---- пробник, свои задачи, проверка решения ---- */
-  #examBack, #taskBack, #keysBack { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 40; }
-  #examBack.open, #taskBack.open, #keysBack.open { display: block; }
-  #exam, #taskModal, #keysModal { display: none; position: fixed; inset: 0; z-index: 41; place-items: center; padding: 16px; }
-  #exam.open, #taskModal.open, #keysModal.open { display: grid; }
-  .exam-card, .modal-card { width: min(720px, 100%); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-  .exam-card { width: min(840px, 100%); max-height: 92vh; }
-  .exam-card h3, .modal-card h3 { margin: 0 0 4px; font-size: 16px; }
+  .exam-card { width: min(840px, 100%); max-height: 92vh; overflow-y: auto; }
+  .modal-card { width: min(720px, 100%); max-height: 88vh; overflow-y: auto; }
+  .exam-card h3, .modal-card h3 { margin: 0 0 4px; font-size: 18px; font-family: var(--serif); }
   .exam-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
   .exam-head h3 { margin: 0; flex: 1; }
-  .exam-timer { font-variant-numeric: tabular-nums; font-weight: 600; padding: 3px 9px; border-radius: 8px; background: #1b2537; border: 1px solid var(--line); white-space: nowrap; }
-  .exam-timer.low { color: #ffb3b3; border-color: #6b2b2b; }
+  .exam-timer { font-variant-numeric: tabular-nums; font-weight: 600; padding: 4px 10px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); white-space: nowrap; }
+  .exam-timer.low { color: var(--err); border-color: var(--err-line); background: var(--err-bg); }
   .exam-meta { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
-  .exam-ans { width: 100%; margin-top: 12px; font: inherit; color: var(--txt); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+  .exam-ans { width: 100%; margin-top: 12px; font: inherit; color: var(--txt); background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
   textarea.exam-ans { min-height: 110px; resize: vertical; }
   .exam-row { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
   .exam-row .spacer { flex: 1; }
@@ -193,53 +270,130 @@
   .exam-setup label { display: flex; gap: 8px; align-items: center; font-size: 14px; flex-wrap: wrap; }
   .exam-setup select { min-width: 130px; }
   .exam-dots { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 12px; }
-  .exam-dots i { width: 22px; height: 6px; border-radius: 999px; background: #24304a; }
-  .exam-dots i.done { background: #3f6fbf; }
+  .exam-dots i { width: 22px; height: 6px; border-radius: 999px; background: var(--track); }
+  .exam-dots i.done { background: var(--dot-done); }
   .exam-dots i.cur { background: var(--acc); }
   .exam-score { display: flex; align-items: center; gap: 14px; margin: 8px 0 4px; flex-wrap: wrap; }
-  .exam-score .big { font-size: 32px; font-weight: 700; color: #8ef0b8; line-height: 1; }
+  .exam-score .big { font-size: 32px; font-weight: 700; color: var(--acc2); line-height: 1; }
   .exam-res { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-  .exam-res-item { border: 1px solid var(--line); background: #141d2e; border-radius: 10px; padding: 8px 10px; font-size: 13px; }
-  .exam-res-item.ok { border-color: #2c5f45; }
-  .exam-res-item.bad { border-color: #6b2b2b; }
+  .exam-res-item { border: 1px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 9px 11px; font-size: 13px; }
+  .exam-res-item.ok { border-color: var(--ok-line); background: var(--ok-bg); }
+  .exam-res-item.bad { border-color: var(--err-line); background: var(--err-bg); }
   .exam-res-item small { display: block; color: var(--muted); margin-top: 2px; }
-  .exam-res-item .given { color: #cfe0ff; }
-  .exam-res-item button { margin-top: 6px; padding: 3px 8px; font-size: 12px; }
+  .exam-res-item .given { color: var(--txt); }
+  .exam-res-item button { margin-top: 6px; padding: 3px 8px; font-size: 12px; background: var(--panel); }
   .form-row { margin: 9px 0; }
   .form-row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .form-row input, .form-row textarea { width: 100%; font: inherit; color: var(--txt); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .form-row input, .form-row textarea { width: 100%; font: inherit; color: var(--txt); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
   .form-row textarea { resize: vertical; min-height: 44px; }
-  #reviewBtn { color: #ffd9a0; border-color: #6b4b1f; }
-  .assesscard .ac-crit li.ok { color: #a9e8c2; }
-  .assesscard .ac-crit li.bad { color: #ffb3b3; }
+  #reviewBtn { color: var(--warn); border-color: var(--warn-line); background: var(--warn-bg); }
+  .assesscard .ac-crit li.ok { color: var(--acc2); }
+  .assesscard .ac-crit li.bad { color: var(--err); }
   .muted { color: var(--muted); font-size: 13px; }
-  .assesscard { border: 1px solid #2f4370; background: #131c2b; border-radius: 12px; padding: 10px 12px; margin: 8px 0; max-width: 620px; }
-  .assesscard .ac-head { font-weight: 600; color: #bcd2ff; font-size: 13px; margin-bottom: 6px; }
+  .assesscard { border: 1px solid var(--acc-line); background: var(--panel); border-radius: 16px; padding: 12px 14px; margin: 8px 0; max-width: 620px; box-shadow: var(--shadow-sm); }
+  .assesscard .ac-head { font-weight: 700; color: var(--acc); font-size: 13px; margin-bottom: 6px; }
   .assesscard .ac-sum { font-size: 13px; margin: 7px 0 4px; }
   .assesscard .ac-sub { font-size: 12px; color: var(--muted); margin-top: 7px; }
   .assesscard ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
-  .mic.on { background: var(--err); border-color: var(--err); color: #fff; }
+  .mic.on { background: var(--err); border-color: var(--err); color: var(--on-err); }
   .mic.listening { animation: micPulse 1.2s ease-in-out infinite; }
-  #talk.on { background: #14301f; border-color: #2c6b47; color: #8ef0b8; font-weight: 600; }
+  #talk.on { background: var(--ok-bg); border-color: var(--ok-line); color: var(--acc2); font-weight: 600; }
   #talk { white-space: nowrap; }
   @keyframes micPulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(230, 90, 110, .6); }
-    50% { box-shadow: 0 0 0 8px rgba(230, 90, 110, 0); }
+    0%, 100% { box-shadow: 0 0 0 0 rgba(190, 80, 72, .55); }
+    50% { box-shadow: 0 0 0 8px rgba(190, 80, 72, 0); }
+  }
+  /* ---- приветствие в пустом диалоге ---- */
+  .empty-state { max-width: 680px; margin: 7vh auto 0; padding: 0 8px; text-align: center; }
+  #log:not(:empty) + .empty-state { display: none; }
+  .empty-state .es-mark {
+    width: 54px; height: 54px; margin: 0 auto; border-radius: 50%;
+    display: grid; place-items: center; font-size: 26px;
+    background: var(--warn-bg); border: 1px solid var(--warn-line);
+  }
+  .empty-state h2 { font-family: var(--serif); font-size: 26px; line-height: 1.25; margin: 14px 0 6px; }
+  .empty-state p { color: var(--muted); max-width: 520px; margin: 0 auto 20px; font-size: 14px; }
+  .empty-state .es-tips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; text-align: left; }
+  .es-tip { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 12px; font-size: 13px; box-shadow: var(--shadow-sm); }
+  .es-tip b { display: block; margin-bottom: 3px; }
+  .es-tip small { color: var(--muted); font-size: 12px; line-height: 1.45; display: block; }
+  /* ---- чиби-аватар Цундере в уголке чата ---- */
+  .avatar-dock {
+    --ah: 230px; --aw: 142px;
+    position: absolute; right: 12px; bottom: 10px; z-index: 6;
+    display: block; background: transparent; border: 0; padding: 0; margin: 0;
+    color: inherit; font: inherit; line-height: 1; border-radius: 18px;
+    pointer-events: auto; cursor: pointer; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  .avatar-dock:hover:not(:disabled), .avatar-dock:active:not(:disabled) { background: transparent; border-color: transparent; }
+  .avatar-dock:active:not(:disabled) { transform: none; }
+  .avatar-dock:focus-visible { outline: 3px solid var(--ring); outline-offset: 4px; }
+  .has-avatar main { padding-right: 170px; }
+  .avatar-say {
+    position: absolute; right: 2px; bottom: calc(100% + 8px); z-index: 3;
+    max-width: 190px; padding: 6px 11px; border-radius: 13px 13px 4px 13px;
+    background: var(--panel); border: 1px solid var(--acc-line); color: var(--txt);
+    font-size: 13px; font-weight: 600; line-height: 1.3; white-space: nowrap;
+    box-shadow: var(--shadow); pointer-events: none;
+  }
+  .avatar-say::after {
+    content: ''; position: absolute; right: 14px; bottom: -6px; width: 10px; height: 10px;
+    background: var(--panel); border-right: 1px solid var(--acc-line); border-bottom: 1px solid var(--acc-line);
+    transform: rotate(45deg); border-bottom-right-radius: 2px;
+  }
+  .avatar-card {
+    position: relative; display: block; width: var(--aw); height: var(--ah);
+    filter: drop-shadow(0 8px 10px var(--avatar-shadow-c));
+    animation: avatarFloat 5.2s ease-in-out infinite;
+  }
+  .avatar-card.poked { animation: avatarPoke .34s ease; }
+  @keyframes avatarPoke {
+    0% { transform: scale(1) rotate(0); }
+    30% { transform: scale(.94) rotate(-2.5deg); }
+    65% { transform: scale(1.03) rotate(2deg); }
+    100% { transform: scale(1) rotate(0); }
+  }
+  .avatar-card::before {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 4%; height: 52%;
+    border-radius: 50%; z-index: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 60%, var(--avatar-glow) 0%, transparent 68%);
+  }
+  .avatar-frame {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; object-position: bottom center; z-index: 1;
+    opacity: 0; transform: translateY(7px) scale(.985);
+    transition: opacity .38s ease, transform .38s cubic-bezier(.2,.8,.2,1);
+    pointer-events: none;
+  }
+  .avatar-frame.on { opacity: 1; transform: translateY(0) scale(1); }
+  @keyframes avatarFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  /* экран, если браузер не дал закрыть окно после 100 тычков */
+  .tsun-closed { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: var(--bg); }
+  .tsun-closed-card { width: min(430px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 26px 24px; box-shadow: var(--shadow-lg); text-align: center; }
+  .tsun-closed-card .big { font-size: 46px; line-height: 1; }
+  .tsun-closed-card h2 { font-family: var(--serif); font-size: 24px; margin: 10px 0 8px; }
+  .tsun-closed-card p { color: var(--muted); margin: 0 0 18px; }
+  @media (max-width: 1100px) and (min-width: 841px) {
+    .avatar-dock { --ah: 190px; --aw: 118px; right: 10px; bottom: 8px; }
+    .has-avatar main { padding-right: 146px; }
   }
   #menuBtn { display: none; }
   #backdrop { display: none; }
-
   @media (max-width: 840px) {
     #menuBtn { display: inline-block; padding: 6px 9px; }
     aside#side {
       position: fixed; top: 0; left: 0; bottom: 0; z-index: 30; width: 82vw; max-width: 320px;
-      transform: translateX(-102%); transition: transform .2s ease; box-shadow: 0 0 30px rgba(0,0,0,.6);
-      padding-top: max(12px, env(safe-area-inset-top));
+      transform: translateX(-102%); transition: transform .2s ease; box-shadow: 0 0 30px rgba(48,34,22,.35);
+      padding-top: max(14px, env(safe-area-inset-top));
       visibility: hidden;
     }
     aside#side.open { transform: none; visibility: visible; }
-    #backdrop.open { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 25; }
-    header { gap: 5px 6px; padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top)); }
+    #backdrop.open { display: block; position: fixed; inset: 0; background: var(--overlay); z-index: 25; }
+    header { gap: 5px 6px; padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); }
     header h1 { display: none; }
     header .spacer { display: none; }
     #subjects { order: 1; flex: 1 1 auto; min-width: 0; }
@@ -248,25 +402,33 @@
     #check { order: 3; padding: 5px 7px; font-size: 12px; }
     #reset { order: 4; padding: 5px 7px; font-size: 12px; }
     #keysBtn { order: 5; padding: 5px 7px; font-size: 12px; }
-    main { padding: 10px 8px; }
+    #settingsBtn { order: 6; padding: 5px 7px; font-size: 12px; }
+    #themeBtn { order: 7; padding: 5px 7px; font-size: 13px; }
+    main { padding: 12px 8px 18px; }
     .composer { gap: 6px; }
+    .bubble { padding: 10px 12px; }
     .bubble img { max-width: 180px; }
     #status { display: none; }
     /* мобильное поле ввода: текст и «Отправить» не должны сжиматься */
-    .composer textarea { flex: 1 1 100%; order: 1; min-height: 42px; padding: 9px 10px; }
-    .composer #mic { order: 3; }
+    .composer textarea { flex: 1 1 100%; order: 1; min-height: 42px; padding: 9px 11px; }
     .composer #talk { order: 2; }
-    .composer #shot { order: 4; }
+    .composer #shot { order: 3; }
     .composer #send { order: 5; margin-left: auto; padding: 9px 14px; }
     .composer .thumb { order: 0; }
     .voicebar { gap: 6px; }
     .voicebar select { max-width: 132px; }
-    .voicebar #voiceSel { max-width: 132px; }
-    .voicebar #personaSel { max-width: 110px; }
-    .voicebar input[type=range] { width: 56px; }
-    .hint { display: none; }
+    .voicebar #personaSel { max-width: 132px; }
     .taskbar { margin-bottom: 6px; }
     .taskbar .tfig .figure { width: 124px; height: 62px; }
+    .prof-card, .exam-card, .modal-card { padding: 14px 14px; border-radius: 16px; }
+    .empty-state { margin-top: 20px; }
+    .empty-state h2 { font-size: 22px; }
+    .empty-state .es-tips { grid-template-columns: 1fr; gap: 8px; }
+    .avatar-dock { --ah: 132px; --aw: 82px; right: 5px; bottom: 6px; }
+    .has-avatar main { padding-right: 94px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   }
 </style>
 </head>
@@ -280,7 +442,9 @@
   <span class="spacer"></span>
   <button id="check" title="Проверить, какие модели сейчас отвечают">Проверить</button>
   <button id="keysBtn" title="API-ключи LLM-провайдеров">🔑 Ключи</button>
+  <button id="settingsBtn" title="Настройки: микрофон и горячие клавиши">⚙ Настройки</button>
   <button id="reset" title="Новый диалог">Новый диалог</button>
+  <button id="themeBtn" title="Тема: день / вечер" aria-label="Переключить тему">🌙</button>
 </header>
 
 <div class="layout">
@@ -301,7 +465,31 @@
     </section>
   </aside>
 
-  <main id="main"><div class="wrap" id="log"></div></main>
+  <main id="main"><div class="wrap" id="log"></div><div class="empty-state">
+    <div class="es-mark">📖</div>
+    <h2>Привет! Давай разберёмся спокойно</h2>
+    <p>Выбери задачу из банка, пришли фото условия или просто напиши, что непонятно. Я подскажу по шагам и не буду торопить.</p>
+    <div class="es-tips">
+      <div class="es-tip"><b>📚 Банк задач</b><small>Выбери номер в списке слева, а на телефоне — в меню ☰.</small></div>
+      <div class="es-tip"><b>📷 Фото</b><small>Пришли условие из сборника или свою тетрадь.</small></div>
+      <div class="es-tip"><b>🎤 Голос</b><small>Нажми «Диалог» и говори — я отвечу вслух.</small></div>
+    </div>
+  </div></main>
+  <button type="button" id="avatarDock" class="avatar-dock" hidden title="Аватар — потыкать" aria-label="Аватар — потыкать">
+    <span class="avatar-say" id="avatarSay" hidden></span>
+    <span class="avatar-card" id="avatarCard">
+      <img class="avatar-frame" id="avatarFrameA" alt="" draggable="false" />
+      <img class="avatar-frame" id="avatarFrameB" alt="" draggable="false" />
+    </span>
+  </button>
+</div>
+<div id="tsunClosed" class="tsun-closed" hidden>
+  <div class="tsun-closed-card">
+    <div class="big" id="tsunClosedIcon">💢</div>
+    <h2 id="tsunClosedTitle">«Дурак!»</h2>
+    <p id="tsunClosedText">Цундере обиделась и захлопнула окно. Наверное, не стоило тыкать её сто раз.</p>
+    <button type="button" id="tsunReopen" class="primary">Постучаться снова</button>
+  </div>
 </div>
 
 <footer>
@@ -314,31 +502,23 @@
   </div>
   <div class="composer">
     <button id="talk" title="Режим диалога: говори — слушаю, отвечаю голосом">🗣 Диалог</button>
-    <button id="mic" title="Говорить (Ctrl+Space)">🎤</button>
     <button id="shot" title="Прикрепить фото задачи">📷</button>
     <textarea id="input" rows="1" placeholder="Напиши условие или где застрял… (Enter — отправить)"></textarea>
     <button id="send" class="primary">Отправить</button>
   </div>
-  <div class="hint" id="hint">Фото → модель читает условие → ведёт по шагам. Голос распознаётся и озвучивается.</div>
+  <div class="hint" id="hint" hidden></div>
   <div class="voicebar">
     <label><input type="checkbox" id="voice" checked /> озвучивать</label>
     <select id="personaSel" title="Характер репетитора"></select>
-    <select id="voiceSel" title="Голос озвучки"></select>
-    <select id="rate" title="Скорость речи">
-      <option value="0.85">0.85×</option>
-      <option value="1" selected>1×</option>
-      <option value="1.15">1.15×</option>
-      <option value="1.3">1.3×</option>
-    </select>
-    <button id="testVoice" title="Прослушать выбранным голосом">▶ Проверить голос</button>
+    <button id="testVoice" title="Прослушать голос">▶ Проверить голос</button>
     <button id="stopVoice" title="Остановить озвучку">⏹</button>
-    <select id="micSel" title="Микрофон для распознавания речи"><option value="default">🎤 Микрофон по умолчанию</option></select>
     <span id="ttsState" class="tts-state" title="Локальный нейро-TTS (Qwen3-TTS на GPU)">…</span>
   </div>
 </footer>
 
 <input type="file" id="file" accept="image/*" hidden />
 <input type="file" id="solFile" accept="image/*" hidden />
+<button id="mic" hidden type="button" aria-hidden="true"></button>
 <div id="backdrop"></div>
 
 <div id="profBack"></div>
@@ -353,11 +533,52 @@
 <div id="keysBack"></div>
 <div id="keysModal"><div class="modal-card" id="keysBody"></div></div>
 
+<div id="settingsBack"></div>
+<div id="settingsModal"><div class="modal-card settings-card" id="settingsBody">
+  <div class="exam-head"><h3>⚙ Настройки</h3><button class="prof-close" id="settingsClose" title="Закрыть">×</button></div>
+  <div class="tabs" id="settingsTabs">
+    <button type="button" class="on" data-tab="mic">🎤 Микрофон</button>
+    <button type="button" data-tab="keys">⌨ Горячие клавиши</button>
+  </div>
+  <div id="settingsMic" class="settings-pane">
+    <p class="muted">Микрофон для распознавания речи. Список устройств появляется после разрешения доступа к микрофону.</p>
+    <div class="settings-row">
+      <select id="micSel" title="Микрофон для распознавания речи"><option value="default">🎤 Микрофон по умолчанию</option></select>
+      <button type="button" id="micRefresh" title="Обновить список микрофонов">↻ Обновить</button>
+    </div>
+    <p class="muted" id="micNote">Выбранный микрофон сохраняется на этом компьютере.</p>
+  </div>
+  <div id="settingsKeys" class="settings-pane" hidden>
+    <p class="muted">Нажми «Назначить» и введи сочетание клавиш. <b>Esc</b> — отмена, <b>Backspace</b> — очистить. Сочетания сохраняются на этом компьютере.</p>
+    <div id="hotkeyList" class="hk-list"></div>
+    <div class="exam-row"><span class="muted" id="hotkeyMsg"></span><span class="spacer"></span><button type="button" id="hotkeysReset">Сбросить по умолчанию</button></div>
+  </div>
+</div></div>
+
 <script src="/vendor/katex/dist/katex.min.js"></script>
-<script src="/figure.js"></script>
+<script src="/figure.js?v=2"></script>
 <script src="/text.js?v=2"></script>
+<script src="/mood.js?v=2"></script>
 <script>
 const $ = (id) => document.getElementById(id);
+// ---------- тема: тёплая светлая по умолчанию, тёплая тёмная по кнопке ----------
+function currentTheme() {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('theme', t); } catch {}
+  const btn = $('themeBtn');
+  if (btn) {
+    btn.textContent = t === 'dark' ? '☀️' : '🌙';
+    btn.title = t === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему';
+    btn.setAttribute('aria-label', btn.title);
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#191512' : '#FBF6EE');
+}
+applyTheme(currentTheme());
+$('themeBtn').addEventListener('click', () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
 const log = $('log');
 
 const SUBJECTS = [
@@ -380,19 +601,21 @@ let attemptStart = 0;      // с какого индекса history начал�
 let attemptGraded = false; // попытка уже ушла в статистику
 let assessing = false;
 
-// ---------- персоны (характер + голос) ----------
+// ---------- персона (характер) и привязанный к ней голос ----------
 let personas = [];
-let personaId = localStorage.getItem('personaId') || 'default';
-const curPersona = () => personas.find((p) => p.id === personaId) || personas[0] || { id: 'default', name: 'Обычный', emoji: '🎓', short: 'ИИ', pitch: 1, rateMul: 1 };
+let personaId = localStorage.getItem('personaId') || 'tsundere';
+let speechRate = 1.06;
+const curPersona = () => personas.find((p) => p.id === personaId) || personas[0] || { id: 'tsundere', name: 'Цундере', emoji: '💢', short: 'цун', rateMul: 1.06, testPhrase: 'Привет! Я твой репетитор. Давай разберём задание вместе.' };
 
 async function loadPersonas() {
   try {
     const r = await fetch('/api/personas');
     personas = (await r.json()).personas || [];
   } catch { personas = []; }
-  if (!personas.length) personas = [{ id: 'default', name: 'Обычный', emoji: '🎓', short: 'ИИ', pitch: 1, rateMul: 1 }];
-  if (!personas.some((p) => p.id === personaId)) personaId = personas[0].id;
-
+  if (!personas.length) fallbackPersona();
+  if (!personas.some((p) => p.id === personaId)) {
+    personaId = personas.some((p) => p.id === 'tsundere') ? 'tsundere' : personas[0].id;
+  }
   const sel = $('personaSel');
   sel.innerHTML = '';
   for (const p of personas) {
@@ -402,33 +625,26 @@ async function loadPersonas() {
     sel.appendChild(o);
   }
   sel.value = personaId;
+  speechRate = Math.round((Number(curPersona().rateMul) || 1) * 100) / 100;
+  // выбор голоса и скорости убран: голос жёстко привязан к характеру
+  try {
+    localStorage.removeItem('voiceId');
+    localStorage.removeItem('rate');
+    localStorage.removeItem('rateBase');
+  } catch {}
+}
+function fallbackPersona() {
+  personas = [{ id: 'tsundere', name: 'Цундере', emoji: '💢', short: 'цун', rateMul: 1.06, testPhrase: 'Привет! Я твой репетитор. Давай разберём задание вместе.' }];
 }
 
-// применить настройки голоса персоны (скорость и голос)
-function applyPersona({ keepVoice = false } = {}) {
+// применяем характер: скорость речи, подпись голоса и аватар
+function applyPersona() {
   const p = curPersona();
-  if (typeof p.rateMul === 'number') {
-    // скорость = базовая × множитель персоны; базу запоминаем отдельно
-    const base = Number(localStorage.getItem('rateBase') || 1) || 1;
-    const val = Math.round(base * p.rateMul * 100) / 100;
-    localStorage.setItem('rate', String(val));
-    let opt = [...$('rate').options].find((o) => Math.abs(Number(o.value) - val) < 0.06);
-    if (!opt) {
-      opt = document.createElement('option');
-      opt.value = String(val);
-      opt.textContent = val + '×';
-      $('rate').appendChild(opt);
-    }
-    $('rate').value = opt.value;
-  }
-  if (!keepVoice) {
-    // смена персоны переключает и голос: у каждой персоны свой
-    const want = personaVoiceFor(p.id);
-    localStorage.setItem('voiceId', want);
-    if (voiceList().some((v) => v.id === want)) $('voiceSel').value = want;
-    ttsEngine = 'local';
-  }
+  speechRate = Math.round((Number(p.rateMul) || 1) * 100) / 100;
+  const sel = $('personaSel');
+  if (sel && sel.value !== personaId && [...sel.options].some((o) => o.value === personaId)) sel.value = personaId;
   renderSubjects();
+  syncAvatarPersona();
 }
 
 $('personaSel').addEventListener('change', () => {
@@ -437,6 +653,305 @@ $('personaSel').addEventListener('change', () => {
   applyPersona();
   testVoice();
   persist();
+});
+
+// ---------- чиби-аватар персонажа (Цундере, Сенсей) ----------
+// Показываем для персон из AVATAR_PERSONAS: у них есть спрайты public/avatars/<persona>.
+const AVATAR_PERSONAS = ['tsundere', 'sensei'];
+const AVATAR_VARIANTS = 3;
+const AVATAR_MOOD_HOLD_MS = 4200;   // сильные эмоции держатся минимум ~4 с, чтобы не мелькать
+const avatarState = { active: false, persona: null, mood: 'neutral', variant: 0, layer: 0, cycleTimer: 0, relaxTimer: 0, preloadedFor: '', moodSince: 0, pendingMood: null, pendingTimer: 0 };
+// Серия тычков: 100 подряд без паузы дольше POKE_BREAK_MS — и персонаж захлопнет окно.
+// Счётчик живёт только в памяти: пауза или перезагрузка сбрасывают серию.
+const POKE_BREAK_MS = 2000;
+const pokeState = { combo: 0, comboTimer: 0, bubbleTimer: 0, jiggleTimer: 0, done: false };
+try { localStorage.removeItem('tsunPokeTotal'); } catch {}
+
+function avatarPersona() {
+  return AVATAR_PERSONAS.includes(personaId) ? personaId : null;
+}
+function avatarReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function avatarMoodName(mood) {
+  return typeof emotionLabel === 'function' ? emotionLabel(mood, avatarState.persona || personaId) : mood;
+}
+function avatarSrc(mood, variant) {
+  const who = avatarState.persona || personaId;
+  return typeof avatarPath === 'function' ? avatarPath(mood, variant, who) : `/avatars/tsundere/${mood}-${variant}.webp`;
+}
+function avatarSetSrc(img, src) {
+  if (img.dataset.src === src) return;
+  img.dataset.src = src;
+  img.src = src;
+}
+function avatarPaint() {
+  if (!avatarState.active) return;
+  const a = $('avatarFrameA'), b = $('avatarFrameB'), dock = $('avatarDock');
+  if (!a || !b) return;
+  const show = avatarState.layer === 0 ? a : b;
+  const hide = avatarState.layer === 0 ? b : a;
+  avatarSetSrc(show, avatarSrc(avatarState.mood, avatarState.variant + 1));
+  show.classList.add('on');
+  hide.classList.remove('on');
+  if (dock) {
+    const p = curPersona();
+    const who = p.name || 'Аватар';
+    dock.dataset.mood = avatarState.mood;
+    dock.title = `${who}: ${avatarMoodName(avatarState.mood)} — потыкать`;
+    dock.setAttribute('aria-label', `${who}: ${avatarMoodName(avatarState.mood)}. Потыкать`);
+  }
+}
+function hideAvatarSay() {
+  const el = $('avatarSay');
+  if (el) el.hidden = true;
+  if (pokeState.bubbleTimer) { clearTimeout(pokeState.bubbleTimer); pokeState.bubbleTimer = 0; }
+}
+function showAvatarSay(text, ms = 1500) {
+  const el = $('avatarSay');
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = false;
+  if (pokeState.bubbleTimer) clearTimeout(pokeState.bubbleTimer);
+  pokeState.bubbleTimer = setTimeout(() => { el.hidden = true; pokeState.bubbleTimer = 0; }, ms);
+}
+function avatarPreload() {
+  if (typeof AVATAR_EMOTIONS === 'undefined' || !avatarState.persona) return;
+  if (avatarState.preloadedFor === avatarState.persona) return;
+  avatarState.preloadedFor = avatarState.persona;
+  for (const emo of AVATAR_EMOTIONS) {
+    for (let v = 1; v <= AVATAR_VARIANTS; v++) {
+      const im = new Image();
+      im.src = avatarSrc(emo, v);
+    }
+  }
+}
+function avatarStopCycle() {
+  if (avatarState.cycleTimer) { clearTimeout(avatarState.cycleTimer); avatarState.cycleTimer = 0; }
+}
+function avatarScheduleCycle(delay) {
+  avatarStopCycle();
+  if (!avatarState.active || avatarReducedMotion()) return;
+  const wait = delay != null ? delay : ([10000, 12000, 14000][avatarState.variant % AVATAR_VARIANTS] || 11000);
+  avatarState.cycleTimer = setTimeout(() => {
+    avatarState.cycleTimer = 0;
+    if (!avatarState.active || document.hidden) { if (avatarState.active) avatarScheduleCycle(2500); return; }
+    avatarState.variant = (avatarState.variant + 1) % AVATAR_VARIANTS;
+    avatarState.layer = 1 - avatarState.layer;
+    avatarPaint();
+    avatarScheduleCycle();
+  }, wait);
+}
+function avatarScheduleRelax() {
+  if (avatarState.relaxTimer) { clearTimeout(avatarState.relaxTimer); avatarState.relaxTimer = 0; }
+  if (!avatarState.active || avatarState.mood === 'neutral') return;
+  const tick = () => {
+    avatarState.relaxTimer = 0;
+    if (!avatarState.active) return;
+    if (streaming) { avatarState.relaxTimer = setTimeout(tick, 4000); return; }
+    setAvatarMood('neutral');
+  };
+  avatarState.relaxTimer = setTimeout(tick, 16000);
+}
+function clearPendingAvatarMood() {
+  if (avatarState.pendingTimer) { clearTimeout(avatarState.pendingTimer); avatarState.pendingTimer = 0; }
+  avatarState.pendingMood = null;
+}
+function setAvatarMood(mood, { force = false, immediate = false } = {}) {
+  if (!avatarState.active) return;
+  if (typeof AVATAR_EMOTIONS !== 'undefined' && !AVATAR_EMOTIONS.includes(mood)) mood = 'neutral';
+  if (!force && mood === avatarState.mood) {
+    // настроение не меняется — просто продлеваем спокойствие и не дёргаем спрайт
+    clearPendingAvatarMood();
+    avatarScheduleRelax();
+    return;
+  }
+  const now = Date.now();
+  const elapsed = now - avatarState.moodSince;
+  const strongCurrent = avatarState.mood !== 'neutral' && avatarState.mood !== 'focused';
+  // Если сильная эмоция только что появилась — не сменяем её мгновенно следующей,
+  // а откладываем новую до конца минимальной выдержки (последняя побеждает).
+  if (!force && !immediate && strongCurrent && elapsed < AVATAR_MOOD_HOLD_MS) {
+    avatarState.pendingMood = mood;
+    if (!avatarState.pendingTimer) {
+      avatarState.pendingTimer = setTimeout(() => {
+        avatarState.pendingTimer = 0;
+        const next = avatarState.pendingMood;
+        avatarState.pendingMood = null;
+        if (next && avatarState.active) setAvatarMood(next, { force: true });
+      }, Math.max(0, AVATAR_MOOD_HOLD_MS - elapsed));
+    }
+    return;
+  }
+  clearPendingAvatarMood();
+  hideAvatarSay();
+  const changed = avatarState.mood !== mood;
+  avatarState.mood = mood;
+  avatarState.moodSince = now;
+  if (changed || force) {
+    avatarState.variant = 0;
+    avatarState.layer = 1 - avatarState.layer;
+    avatarPaint();
+    avatarScheduleCycle(9000);
+  }
+  avatarScheduleRelax();
+}
+function syncAvatarPersona({ reset = false } = {}) {
+  const dock = $('avatarDock');
+  if (!dock) return;
+  const want = avatarPersona();
+  const should = !!want && typeof AVATAR_EMOTIONS !== 'undefined';
+  const switched = avatarState.active && want !== avatarState.persona;
+  if (should && (!avatarState.active || switched)) {
+    // включаем аватар или переключаем персонажа (Цундере ↔ Сенсей)
+    if (avatarState.active) {
+      avatarStopCycle();
+      if (avatarState.relaxTimer) { clearTimeout(avatarState.relaxTimer); avatarState.relaxTimer = 0; }
+      clearPendingAvatarMood();
+      if (pokeState.comboTimer) { clearTimeout(pokeState.comboTimer); pokeState.comboTimer = 0; }
+      hideAvatarSay();
+    }
+    avatarState.active = true;
+    avatarState.persona = want;
+    avatarState.preloadedFor = '';
+    avatarState.mood = 'neutral';
+    avatarState.moodSince = Date.now();
+    clearPendingAvatarMood();
+    avatarState.variant = 0;
+    avatarState.layer = 1;
+    pokeState.combo = 0;
+    $('avatarFrameA')?.classList.remove('on');
+    $('avatarFrameB')?.classList.remove('on');
+    dock.hidden = false;
+    dock.dataset.persona = want;
+    document.body.classList.add('has-avatar');
+    avatarPaint();
+    avatarPreload();
+    avatarScheduleCycle(9000);
+  } else if (!should && avatarState.active) {
+    avatarState.active = false;
+    avatarState.persona = null;
+    avatarState.preloadedFor = '';
+    avatarStopCycle();
+    clearPendingAvatarMood();
+    hideAvatarSay();
+    if (pokeState.comboTimer) { clearTimeout(pokeState.comboTimer); pokeState.comboTimer = 0; }
+    pokeState.combo = 0;
+    if (avatarState.relaxTimer) { clearTimeout(avatarState.relaxTimer); avatarState.relaxTimer = 0; }
+    dock.hidden = true;
+    delete dock.dataset.persona;
+    document.body.classList.remove('has-avatar');
+    $('avatarFrameA')?.classList.remove('on');
+    $('avatarFrameB')?.classList.remove('on');
+  } else if (should && reset) {
+    setAvatarMood('neutral', { force: true });
+  } else if (should && avatarState.mood !== 'neutral') {
+    avatarScheduleRelax();
+  }
+}
+function avatarOnUserMessage(text) {
+  if (!avatarState.active) return;
+  let m = null;
+  try { m = typeof detectUserEmotion === 'function' ? detectUserEmotion(text) : null; } catch {}
+  setAvatarMood(m || 'focused');
+}
+function avatarOnReply(userText, replyText) {
+  if (!avatarState.active) return;
+  let m = 'neutral';
+  try { m = typeof pickReplyMood === 'function' ? pickReplyMood(userText, replyText) : 'neutral'; } catch {}
+  setAvatarMood(m);
+}
+function avatarOnScore(score) {
+  if (!avatarState.active) return;
+  let m = 'caring';
+  try { m = typeof moodForScore === 'function' ? moodForScore(score) : 'caring'; } catch {}
+  setAvatarMood(m, { immediate: true });
+}
+
+// Тычки по аватару: 1–3 — смущается, дальше — комично злится,
+// 100 подряд без паузы — реплика в характере и закрытие окна.
+function avatarPoke() {
+  if (!avatarState.active || pokeState.done) return;
+  const card = $('avatarCard');
+  if (card) {
+    card.classList.remove('poked');
+    void card.offsetWidth;
+    card.classList.add('poked');
+    clearTimeout(pokeState.jiggleTimer);
+    pokeState.jiggleTimer = setTimeout(() => card.classList.remove('poked'), 380);
+  }
+  const isSensei = avatarState.persona === 'sensei';
+  pokeState.combo += 1;
+  clearTimeout(pokeState.comboTimer);
+  if (pokeState.combo >= 100) { avatarFinale(); return; }
+  if (pokeState.combo <= 3) {
+    setAvatarMood('embarrassment', { immediate: true });
+    const lines = isSensei
+      ? ['Эй, полегче!', 'Ты чего тыкаешь?', 'Я всё вижу, между прочим…']
+      : ['Н-не тыкай!', 'Эй, прекрати!', 'Я сказала, хватит…'];
+    showAvatarSay(lines[pokeState.combo - 1], 1500);
+  } else {
+    setAvatarMood('anger', { immediate: true });
+    const lines = isSensei ? ['Хватит тыкать!', 'А ну прекрати, кому сказано!'] : ['Хватит тыкать!', 'Я кому сказала!'];
+    showAvatarSay(lines[pokeState.combo <= 5 ? 0 : 1], 1400);
+  }
+  pokeState.comboTimer = setTimeout(() => {
+    pokeState.comboTimer = 0;
+    pokeState.combo = 0;
+    if (avatarState.active && !streaming && ['embarrassment', 'anger', 'pout', 'flustered'].includes(avatarState.mood)) setAvatarMood('neutral');
+  }, POKE_BREAK_MS);
+}
+function setClosedOverlay({ icon, title, text }) {
+  const iconEl = $('tsunClosedIcon'), titleEl = $('tsunClosedTitle'), textEl = $('tsunClosedText');
+  if (iconEl) iconEl.textContent = icon;
+  if (titleEl) titleEl.textContent = title;
+  if (textEl) textEl.textContent = text;
+}
+function avatarFinale() {
+  const isSensei = avatarState.persona === 'sensei';
+  const phrase = isSensei ? 'Я — учитель!' : 'Дурак!';
+  pokeState.done = true;
+  pokeState.combo = 0;
+  if (pokeState.comboTimer) { clearTimeout(pokeState.comboTimer); pokeState.comboTimer = 0; }
+  setAvatarMood(isSensei ? 'determined' : 'anger', { force: true });
+  showAvatarSay(phrase, 5000);
+  setClosedOverlay(isSensei
+    ? { icon: '😎', title: '«Я — УЧИТЕЛЬ!»', text: 'Сенсей вошёл в режим супер-учителя и захлопнул окно. Не стоило тыкать его сто раз.' }
+    : { icon: '💢', title: '«Дурак!»', text: 'Цундере обиделась и захлопнула окно. Наверное, не стоило тыкать её сто раз.' });
+  if ($('voice')?.checked) {
+    let finished = false;
+    const go = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(fallback);
+      setTimeout(closeTsunWindow, 250);
+    };
+    const fallback = setTimeout(go, 6500);
+    try { Promise.resolve(speakText(phrase)).catch(() => {}).finally(go); } catch { go(); }
+  } else {
+    setTimeout(closeTsunWindow, 1400);
+  }
+}
+function closeTsunWindow() {
+  try { window.close(); } catch {}
+  setTimeout(() => {
+    const ov = $('tsunClosed');
+    if (ov) ov.hidden = false;
+  }, 450);
+}
+$('avatarDock')?.addEventListener('click', avatarPoke);
+$('tsunReopen')?.addEventListener('click', () => {
+  const ov = $('tsunClosed');
+  if (ov) ov.hidden = true;
+  pokeState.combo = 0;
+  pokeState.done = false;
+  if (avatarState.active) setAvatarMood('neutral', { force: true });
+  $('input')?.focus();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!avatarState.active) return;
+  if (document.hidden) avatarStopCycle();
+  else avatarScheduleCycle(1800);
 });
 
 // ---------- предметы ----------
@@ -814,6 +1329,7 @@ async function assessAttempt({ silent = false, task = null, msgs = null } = {}) 
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
     attemptGraded = true;
+    if (j.report) avatarOnScore(j.report.score);
     setProgressButton(j.summary);
     setReviewButton(j.reviews || []);
     if (silent) hint('Попытка ушла в статистику — смотри «📊 Прогресс».');
@@ -1114,6 +1630,254 @@ async function openKeys() {
 $('keysBtn').onclick = openKeys;
 $('keysBack').onclick = closeKeys;
 
+// ---------- настройки: микрофон и горячие клавиши ----------
+const HOTKEY_ACTIONS = [
+  { id: 'mic', name: '🎤 Ввод текста голосом (удерживать клавиши)', def: 'Alt+KeyM' },
+  { id: 'talk', name: '🗣 Режим диалога', def: 'Alt+KeyD' },
+  { id: 'send', name: '📨 Отправить сообщение', def: 'Ctrl+Enter' },
+  { id: 'stopVoice', name: '⏹ Остановить озвучку', def: 'Alt+KeyS' },
+  { id: 'newDialog', name: '✨ Новый диалог', def: 'Alt+KeyN' },
+];
+function defaultHotkeys() {
+  return Object.fromEntries(HOTKEY_ACTIONS.map((a) => [a.id, a.def]));
+}
+function loadHotkeys() {
+  const h = defaultHotkeys();
+  try {
+    const raw = JSON.parse(localStorage.getItem('hotkeys') || '{}');
+    if (raw && typeof raw === 'object') {
+      for (const a of HOTKEY_ACTIONS) {
+        if (typeof raw[a.id] === 'string') h[a.id] = raw[a.id];
+      }
+    }
+  } catch {}
+  return h;
+}
+let hotkeys = loadHotkeys();
+let hotkeyCapture = null;
+function saveHotkeys() {
+  try { localStorage.setItem('hotkeys', JSON.stringify(hotkeys)); } catch {}
+  pushGlobalHotkeys();
+}
+function comboFromEvent(e) {
+  const code = e.code || (e.key === ' ' ? 'Space' : (e.key && e.key.length === 1 ? 'Key' + e.key.toUpperCase() : e.key));
+  if (!code || ['ControlLeft','ControlRight','AltLeft','AltRight','ShiftLeft','ShiftRight','MetaLeft','MetaRight','Control','Alt','Shift','Meta'].includes(code)) return '';
+  const parts = [];
+  if (e.ctrlKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
+  if (e.metaKey) parts.push('Meta');
+  parts.push(code);
+  return parts.join('+');
+}
+function formatCombo(combo) {
+  if (!combo) return '';
+  const map = {
+    Space: 'Space', Enter: 'Enter', Escape: 'Esc', Backspace: 'Backspace', Delete: 'Delete', Tab: 'Tab',
+    Comma: ',', Period: '.', Slash: '/', Backslash: '\\\\', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
+    Semicolon: ';', Quote: "'", Backquote: '`', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+  };
+  return String(combo).split('+').map((p) => {
+    if (p === 'Ctrl' || p === 'Alt' || p === 'Shift' || p === 'Meta') return p;
+    if (map[p]) return map[p];
+    if (p.startsWith('Key')) return p.slice(3);
+    if (p.startsWith('Digit')) return p.slice(5);
+    if (p.startsWith('Numpad')) return 'Num' + p.slice(6);
+    return p;
+  }).join('+');
+}
+function actionForEvent(e) {
+  if (e.isComposing) return null;
+  const combo = comboFromEvent(e);
+  if (!combo) return null;
+  const a = HOTKEY_ACTIONS.find((x) => hotkeys[x.id] === combo);
+  return a ? a.id : null;
+}
+function runHotkeyAction(id, phase = 'down') {
+  if (id === 'mic') {
+    if (phase === 'up') stopHoldDictation();
+    else startHoldDictation();
+    return;
+  }
+  if (phase === 'up') return;
+  if (id === 'talk') setDialogue(!dialogueOn);
+  else if (id === 'send') { if (!streaming) send(); }
+  else if (id === 'stopVoice') { if (dialogueOn) setDialogue(false); stopSpeech(); }
+  else if (id === 'newDialog') newDialog();
+}
+function renderHotkeys() {
+  const box = $('hotkeyList');
+  if (!box) return;
+  box.innerHTML = HOTKEY_ACTIONS.map((a) => {
+    const combo = hotkeys[a.id] || '';
+    const cap = hotkeyCapture === a.id;
+    return `<div class="hk-row${cap ? ' capturing' : ''}" data-action="${a.id}">` +
+      `<div class="hk-name">${esc(a.name)}</div>` +
+      `<span class="hk-key${combo ? '' : ' empty'}">${cap ? 'Нажми клавиши…' : esc(combo ? formatCombo(combo) : 'не задано')}</span>` +
+      `<button type="button" data-bind="${a.id}">${cap ? 'Отмена' : 'Назначить'}</button>` +
+      (combo ? `<button type="button" data-clear="${a.id}" title="Очистить">×</button>` : '') +
+      `</div>`;
+  }).join('');
+  box.querySelectorAll('button[data-bind]').forEach((b) => {
+    b.onclick = () => {
+      hotkeyCapture = hotkeyCapture === b.dataset.bind ? null : b.dataset.bind;
+      renderHotkeys();
+      pushGlobalHotkeys();
+    };
+  });
+  box.querySelectorAll('button[data-clear]').forEach((b) => {
+    b.onclick = () => {
+      hotkeys[b.dataset.clear] = '';
+      hotkeyCapture = null;
+      saveHotkeys();
+      renderHotkeys();
+    };
+  });
+}
+function switchSettingsTab(tab) {
+  for (const b of $('settingsTabs').querySelectorAll('button[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
+  $('settingsMic').hidden = tab !== 'mic';
+  $('settingsKeys').hidden = tab !== 'keys';
+  if (tab === 'keys') renderHotkeys();
+}
+function openSettings(tab = 'mic') {
+  closeDrawer();
+  hotkeyCapture = null;
+  pushGlobalHotkeys();
+  $('settingsModal').classList.add('open');
+  $('settingsBack').classList.add('open');
+  switchSettingsTab(tab);
+  listMics();
+  renderHotkeys();
+  $('hotkeyMsg').textContent = '';
+  $('micNote').textContent = 'Выбранный микрофон сохраняется на этом компьютере.';
+}
+function closeSettings() {
+  hotkeyCapture = null;
+  pushGlobalHotkeys();
+  $('settingsModal').classList.remove('open');
+  $('settingsBack').classList.remove('open');
+}
+$('settingsBtn').onclick = () => openSettings('mic');
+$('settingsClose').onclick = closeSettings;
+$('settingsBack').onclick = closeSettings;
+$('settingsTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tab]');
+  if (b) switchSettingsTab(b.dataset.tab);
+});
+$('micRefresh').onclick = async () => {
+  await listMics();
+  $('micNote').textContent = 'Список микрофонов обновлён.';
+};
+$('hotkeysReset').onclick = () => {
+  hotkeys = defaultHotkeys();
+  hotkeyCapture = null;
+  saveHotkeys();
+  renderHotkeys();
+  $('hotkeyMsg').textContent = 'Горячие клавиши сброшены по умолчанию.';
+};
+document.addEventListener('keydown', (e) => {
+  if (hotkeyCapture) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') { hotkeyCapture = null; renderHotkeys(); pushGlobalHotkeys(); return; }
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      hotkeys[hotkeyCapture] = '';
+      hotkeyCapture = null;
+      saveHotkeys();
+      renderHotkeys();
+      return;
+    }
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+    const combo = comboFromEvent(e);
+    if (!combo) return;
+    const prev = HOTKEY_ACTIONS.find((a) => a.id !== hotkeyCapture && hotkeys[a.id] === combo);
+    if (prev) {
+      hotkeys[prev.id] = '';
+      $('hotkeyMsg').textContent = `Сочетание ${formatCombo(combo)} было у «${prev.name}» — переназначил.`;
+    } else {
+      $('hotkeyMsg').textContent = '';
+    }
+    hotkeys[hotkeyCapture] = combo;
+    hotkeyCapture = null;
+    saveHotkeys();
+    renderHotkeys();
+    return;
+  }
+  const act = actionForEvent(e);
+  if (!act) return;
+  const t = e.target;
+  const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  const mods = e.ctrlKey || e.altKey || e.metaKey;
+  const fnKey = /^F\d{1,2}$/.test(e.code || '');
+  if (typing && !mods && !fnKey) return;
+  if (isTauriShell && act === 'mic') return; // в нативном окне микрофон ведёт Rust (глобально, с keyup)
+  if (act === 'mic' && e.repeat) { e.preventDefault(); return; }
+  e.preventDefault();
+  if (act === 'mic') activeMicKeyCode = e.code || '';
+  runHotkeyAction(act, 'down');
+}, true);
+document.addEventListener('keyup', (e) => {
+  if (hotkeyCapture || isTauriShell) return;
+  const act = actionForEvent(e);
+  if (act === 'mic' || (dictating && activeMicKeyCode && e.code === activeMicKeyCode)) {
+    e.preventDefault();
+    activeMicKeyCode = '';
+    stopHoldDictation();
+  }
+}, true);
+
+// ---------- нативное окно Tauri: глобальный push-to-talk ----------
+const tauriInvoke =
+  (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) ||
+  (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke) ||
+  null;
+const isTauriShell = typeof tauriInvoke === 'function';
+let globalHotkeysSyncing = false;
+let globalHotkeysAgain = false;
+// Глобально в Rust регистрируем только микрофон (push-to-talk), чтобы не отбирать
+// Ctrl+Enter / Alt+D и другие сочетания у остальных приложений. Остальные действия
+// работают, когда окно в фокусе (их ловит страница). Во время назначения клавиши
+// глобальный хоткей временно снимается, чтобы не срабатывал при захвате.
+function micGlobalList() {
+  if (!isTauriShell || hotkeyCapture) return [];
+  return hotkeys.mic ? [{ id: 'mic', combo: hotkeys.mic }] : [];
+}
+async function pushGlobalHotkeys() {
+  if (!isTauriShell) return;
+  if (globalHotkeysSyncing) { globalHotkeysAgain = true; return; }
+  globalHotkeysSyncing = true;
+  try {
+    do {
+      globalHotkeysAgain = false;
+      const list = micGlobalList();
+      try {
+        const errors = await tauriInvoke('set_global_hotkeys', { hotkeys: list });
+        if (Array.isArray(errors) && errors.length) console.warn('Глобальные хоткеи не зарегистрированы:', errors);
+      } catch (e) {
+        console.warn('Не удалось обновить глобальные хоткеи:', e);
+      }
+    } while (globalHotkeysAgain);
+  } finally {
+    globalHotkeysSyncing = false;
+  }
+}
+// Вызывается из Rust: phase = 'down' при нажатии, 'up' при отпускании.
+window.__egeGlobalHotkey = (id, phase = 'down') => {
+  try {
+    if (hotkeyCapture) return;
+    if (id === 'mic') {
+      if (phase === 'up') stopHoldDictation();
+      else startHoldDictation();
+      return;
+    }
+    if (phase !== 'up') runHotkeyAction(id, phase);
+  } catch (e) {
+    console.warn('Глобальный хоткей:', e);
+  }
+};
+if (isTauriShell) pushGlobalHotkeys();
+
 // ---------- проверка письменного решения по фото ----------
 $('checkSolBtn').onclick = () => {
   if (!activeTask) { hint('Сначала выбери задание из банка.'); return; }
@@ -1140,6 +1904,7 @@ async function checkSolutionPhoto(dataUrl) {
   addMessage('user', content);
   history.push({ role: 'user', content });
   if (sessionTitle === 'Новый диалог') sessionTitle = `№${t.number} ${t.topic} — проверка решения`;
+  setAvatarMood('focused');
   const bubble = addMessage('assistant', '⏳ Проверяю решение по фото…', null, personaId);
   bubble.classList.add('typing');
   try {
@@ -1153,6 +1918,7 @@ async function checkSolutionPhoto(dataUrl) {
     bubble.classList.remove('typing');
     const rep = j.report || {};
     bubble._body.innerHTML = assessCardHtml(rep, '📷 Проверка решения по фото');
+    avatarOnScore(rep.score);
     const label = solvedLabel(rep);
     const scorePct = Math.round(Math.max(0, Math.min(1, Number(rep.score) || 0)) * 100);
     const lines = [`📷 Проверка решения по фото · ${label} · ${scorePct}%`];
@@ -1167,6 +1933,7 @@ async function checkSolutionPhoto(dataUrl) {
   } catch (e) {
     bubble.classList.remove('typing');
     bubble._body.textContent = '⚠ Не удалось проверить решение: ' + e.message;
+    setAvatarMood('caring');
   }
 }
 
@@ -1182,6 +1949,7 @@ function closeExam() {
   $('exam').classList.remove('open');
   $('examBack').classList.remove('open');
   exam = null;
+  setAvatarMood('neutral');
 }
 
 function openExam() {
@@ -1191,6 +1959,7 @@ function openExam() {
   $('exam').classList.add('open');
   $('examBack').classList.add('open');
   renderExamSetup();
+  setAvatarMood('determined');
 }
 
 async function renderExamSetup() {
@@ -1304,6 +2073,7 @@ async function startExam({ subject: subj, countSel, minutes, useGen }) {
   exam.lastAuto = false;
   startExamTimer();
   renderExamQuestion();
+  setAvatarMood('focused');
 }
 
 function updateExamTimer(left) {
@@ -1434,6 +2204,8 @@ async function finishExam(auto = false) {
     exam.results = { results: j.results || [], tookMs: Date.now() - exam.startedAt, auto };
     exam.stage = 'results';
     exam.busy = false;
+    const rs = exam.results.results;
+    avatarOnScore(rs.length ? rs.reduce((s, r) => s + (Number(r.score) || 0), 0) / rs.length : 0);
     setProgressButton(j.summary);
     setReviewButton(j.reviews || []);
     renderExamResults();
@@ -1442,6 +2214,7 @@ async function finishExam(auto = false) {
     exam.stage = 'results';
     exam.busy = false;
     exam.results = { error: e.message };
+    setAvatarMood('flustered');
     renderExamError(e.message);
   }
 }
@@ -1568,15 +2341,17 @@ async function loadSession(id) {
   if (s.persona && personas.some((p) => p.id === s.persona)) {
     personaId = s.persona;
     localStorage.setItem('personaId', personaId);
-    $('personaSel').value = personaId;
+    const psel = $('personaSel');
+    if (psel) psel.value = personaId;
   }
   renderSubjects();
   history = Array.isArray(s.messages) ? s.messages : [];
   stopSpeech();
   log.innerHTML = '';
   for (const m of history) addMessage(m.role === 'user' ? 'user' : 'assistant', m.content, null, m.role === 'user' ? null : personaId);
-  // голос, выбранный пользователем, при открытии диалога не сбрасываем
-  applyPersona({ keepVoice: true });
+  // голос привязан к характеру, при открытии диалога ничего не сбрасываем
+  applyPersona();
+  setAvatarMood('neutral');
   if (s.modelId) {
     const sel = $('model');
     if ([...sel.options].some((o) => o.value === s.modelId)) sel.value = s.modelId;
@@ -1602,6 +2377,7 @@ function newDialog() {
   log.innerHTML = '';
   clearImage();
   stopSpeech();
+  setAvatarMood('neutral');
   refreshSessions();
   closeDrawer();
   $('input').focus();
@@ -1699,6 +2475,13 @@ async function send() {
   if (streaming) return;
   const text = $('input').value.trim();
   if (!text && !pendingImage) return;
+  if (dictating) {
+    if (listening) {
+      if (asrReady) stopRecorder(true);
+      else if (rec) { try { rec.abort(); } catch {} }
+    }
+    endDictation();
+  }
 
   const parts = [];
   if (text) parts.push({ type: 'text', text });
@@ -1719,6 +2502,7 @@ async function send() {
   $('send').disabled = true;
 
   stopSpeech();
+  avatarOnUserMessage(text);
   // если режим диалога сейчас слушает — прекращаем: отвечает модель
   if (listening) {
     if (asrReady) stopRecorder(true);
@@ -1775,6 +2559,7 @@ async function send() {
         tag.textContent = state.meta + (retried ? ' · повтор' : '');
         bubble.appendChild(tag);
       }
+      avatarOnReply(text, state.acc);
       if ($('voice').checked) speakText(state.acc);
     }
   } catch (e) {
@@ -1787,9 +2572,11 @@ async function send() {
       tag.className = 'tag';
       tag.textContent = '⚠ ' + e.message;
       bubble.appendChild(tag);
+      avatarOnReply(text, state.acc);
       if ($('voice').checked) speakText(state.acc);
     } else {
       bubble._body.textContent = '⚠ Ошибка: ' + e.message;
+      setAvatarMood('caring');
     }
   } finally {
     streaming = false;
@@ -1805,7 +2592,7 @@ async function send() {
 function clearImage() {
   pendingImage = null;
   document.querySelectorAll('.thumb').forEach((t) => t.remove());
-  $('hint').textContent = 'Фото → модель читает условие → ведёт по шагам. Голос распознаётся и озвучивается.';
+  hideHint();
 }
 
 $('shot').onclick = () => $('file').click();
@@ -1825,7 +2612,7 @@ async function imageBlobToJpeg(blob, maxSide = 1400) {
 async function attachImage(blob) {
   if (!blob) return;
   const dataUrl = await imageBlobToJpeg(blob, 1400);
-  if (!dataUrl) { $('hint').textContent = 'Не удалось открыть это изображение.'; return; }
+  if (!dataUrl) { hint('Не удалось открыть это изображение.'); return; }
   pendingImage = dataUrl;
 
   document.querySelectorAll('.thumb').forEach((t) => t.remove());
@@ -1834,7 +2621,7 @@ async function attachImage(blob) {
   t.innerHTML = `<img src="${pendingImage}"><button title="Убрать">×</button>`;
   t.querySelector('button').onclick = clearImage;
   document.querySelector('.composer').prepend(t);
-  $('hint').textContent = 'Фото прикреплено — напиши вопрос или просто отправь.';
+  hint('Фото прикреплено — напиши вопрос или просто отправь.');
 }
 
 $('file').onchange = async (e) => {
@@ -1871,8 +2658,42 @@ let ttsBusy = false;                                   // идёт синтез/
 let pendingFinal = '';                                 // финал браузерного распознавания
 let recAutoSend = false;                               // отправлять сразу после распознавания
 let recCancelled = false;                              // запись прервана вручную
+let dictating = false;                                 // идёт голосовой ввод текста в поле (без отправки)
+let dictatePrefix = '';                                // текст, который уже был в поле до диктовки
+let activeMicKeyCode = '';                             // код клавиши, удерживаемой для push-to-talk
 
-function hint(t) { const el = $('hint'); if (el) el.textContent = t; }
+// вставка распознанной фразы в уже набранный текст (с пробелом/знаком препинания по смыслу)
+function appendDictation(prefix, text) {
+  const a = String(prefix || '');
+  const b = String(text || '').trim();
+  if (!b) return a;
+  if (!a) return b;
+  if (/[\s\n(«"\-—]$/.test(a) || /^[,.;:!?)»]/.test(b)) return a + b;
+  return a + ' ' + b;
+}
+function endDictation() {
+  dictating = false;
+  dictatePrefix = '';
+  activeMicKeyCode = '';
+  const inp = $('input');
+  if (inp) inp.classList.remove('dictating');
+  setTalkState('');
+}
+
+let hintTimer = 0;
+function hideHint() {
+  const el = $('hint');
+  if (el) el.hidden = true;
+  if (hintTimer) { clearTimeout(hintTimer); hintTimer = 0; }
+}
+function hint(t) {
+  const el = $('hint');
+  if (!el) return;
+  el.textContent = t;
+  el.hidden = false;
+  if (hintTimer) clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => { el.hidden = true; hintTimer = 0; }, 4200);
+}
 
 function setTalkState(label) {
   const b = $('talk');
@@ -1892,13 +2713,24 @@ if (SR) {
       txt += e.results[i][0].transcript;
       if (e.results[i].isFinal) fin += e.results[i][0].transcript;
     }
-    $('input').value = txt;
+    const prefix = dictating ? dictatePrefix : '';
+    $('input').value = appendDictation(prefix, txt);
     autoGrow();
     if (fin.trim()) pendingFinal = fin.trim();
   };
   rec.onend = () => {
     listening = false;
     $('mic').classList.remove('on');
+    if (dictating) {
+      const cur = ($('input').value || '').trim();
+      pendingFinal = '';
+      endDictation();
+      hideHint();
+      if (!cur) hint('Ничего не расслышал — попробуй ещё раз.');
+      $('input').focus();
+      try { $('input').setSelectionRange($('input').value.length, $('input').value.length); } catch {}
+      return;
+    }
     const text = (pendingFinal || $('input').value).trim();
     pendingFinal = '';
     if (dialogueOn) {
@@ -1912,13 +2744,16 @@ if (SR) {
   rec.onerror = (e) => {
     listening = false;
     $('mic').classList.remove('on');
+    const wasDictating = dictating;
+    if (wasDictating) endDictation();
     if (e.error === 'no-speech' || e.error === 'aborted') {
+      if (wasDictating) { hideHint(); hint('Ничего не расслышал — попробуй ещё раз.'); return; }
       if (dialogueOn) setTimeout(maybeListen, 500);
       return;
     }
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      hint('Браузер не дал микрофон — разреши доступ для этого сайта.');
       setDialogue(false);
+      hint('Браузер не дал микрофон — разреши доступ для этого сайта.');
       return;
     }
     hint('Микрофон: ' + e.error);
@@ -1967,7 +2802,7 @@ async function ensureMic() {
         micStream = alt;
         const label = alt.getAudioTracks()[0].label;
         localStorage.setItem('micId', alt.getAudioTracks()[0].getSettings().deviceId || '');
-        hint(`Микрофон по умолчанию молчит («${tr.label}») — включил «${label}». Можно сменить внизу.`);
+        hint(`Микрофон по умолчанию молчит («${tr.label}») — включил «${label}». Сменить можно в настройках → Микрофон.`);
       }
     }
   }
@@ -2058,10 +2893,13 @@ async function startRecorder() {
   try {
     stream = await ensureMic();
   } catch (e) {
-    hint('Нет доступа к микрофону: ' + e.message);
+    if (dictating) { endDictation(); hideHint(); hint('Нет доступа к микрофону: ' + e.message); return; }
     setDialogue(false);
+    hint('Нет доступа к микрофону: ' + e.message);
     return;
   }
+  // пока ждали доступ к микрофону, пользователь уже отпустил клавишу/отменил ввод
+  if (!dialogueOn && !dictating) return;
   listening = true;
   recCancelled = false;
   recParts = [];
@@ -2129,12 +2967,14 @@ async function startRecorder() {
         vadSilence = 0;   // тихий слог или окончание слова — речь ещё идёт
       } else {
         if (!vadSilence) vadSilence = now;
-        if (now - vadSilence > 1500) return stopRecorder();
+        // В push-to-talk запись идёт ровно столько, сколько держат клавиши:
+        // паузы внутри фразы не должны останавливать её досрочно.
+        if (now - vadSilence > 1500) { if (!dictating) return stopRecorder(); }
       }
     }
     const long = now - vadT0;
-    if (long > 90000) return stopRecorder();               // слишком долго
-    if (!vadSpeech && long > 8000) return stopRecorder();  // тишина — слушаем снова
+    if (long > 90000) return stopRecorder();               // страховка от залипания клавиши
+    if (!vadSpeech && long > 8000) { if (!dictating) return stopRecorder(); }  // тишина — слушаем снова
   }, 70);
 }
 
@@ -2157,21 +2997,29 @@ async function onRecorderStop() {
   $('mic').classList.remove('on', 'listening');
   const parts = recParts;
   recParts = [];
-  if (recCancelled) { recCancelled = false; setTalkState(''); return; }
+  if (recCancelled) { recCancelled = false; if (dictating) endDictation(); setTalkState(''); return; }
 
+  const wasDictating = dictating;
   const blob = new Blob(parts, { type: (parts[0] && parts[0].type) || 'audio/webm' });
   if (!vadSpeech || blob.size < 1200) {
+    if (wasDictating) {
+      endDictation();
+      hideHint();
+      hint('Ничего не расслышал — попробуй ещё раз.');
+      return;
+    }
     if (dialogueOn) {
       if (vadMax < 1e-4) {
         // микрофон вообще не отдаёт звук (например, выбран геймпад без микрофона)
         const tr = micStream && micStream.getAudioTracks()[0];
-        hint('Микрофон молчит' + (tr && tr.label ? ` («${tr.label}»)` : '') + ' — выбери другой в выпадашке «Микрофон» внизу.');
+        hint('Микрофон молчит' + (tr && tr.label ? ` («${tr.label}»)` : '') + ' — выбери другой микрофон в настройках → Микрофон.');
       }
       setTimeout(maybeListen, 300);
     } else setTalkState('');
     return;
   }
   setTalkState('распознаю…');
+  if (wasDictating) hint('⏳ Распознаю…');
   try {
     const wav = await blobToWav16k(blob);
     const r = await fetch('/api/asr', {
@@ -2183,8 +3031,19 @@ async function onRecorderStop() {
     const text = String(j.text || '').trim();
     if (!r.ok || !text) {
       hint('Распознавание: ' + (j.error || 'не расслышал') + ' — повтори.');
+      if (wasDictating) { endDictation(); return; }
       if (dialogueOn) setTimeout(maybeListen, 700);
       else setTalkState('');
+      return;
+    }
+    if (wasDictating) {
+      // голосовой ввод текста: дописываем распознанное в поле и НЕ отправляем
+      $('input').value = appendDictation(dictatePrefix, text);
+      autoGrow();
+      endDictation();
+      hideHint();
+      $('input').focus();
+      try { $('input').setSelectionRange($('input').value.length, $('input').value.length); } catch {}
       return;
     }
     $('input').value = text;
@@ -2193,6 +3052,7 @@ async function onRecorderStop() {
     else { $('input').focus(); setTalkState(''); }
   } catch (e) {
     hint('Распознавание не удалось: ' + e.message);
+    if (wasDictating) { endDictation(); return; }
     if (dialogueOn) setTimeout(maybeListen, 900);
     else setTalkState('');
   }
@@ -2273,6 +3133,10 @@ async function blobToWav16k(blob) {
 
 // ----- управление режимом диалога -----
 function setDialogue(on) {
+  if (dictating) {
+    if (listening) stopRecorder(true);
+    endDictation();
+  }
   dialogueOn = !!on;
   localStorage.setItem('dialogueOn', dialogueOn ? '1' : '0');
   $('talk').classList.toggle('on', dialogueOn);
@@ -2290,7 +3154,7 @@ function setDialogue(on) {
     listening = false;
     $('mic').classList.remove('on', 'listening');
     setTalkState('');
-    hint('Фото → модель читает условие → ведёт по шагам. Голос распознаётся и озвучивается.');
+    hideHint();
   }
 }
 
@@ -2298,9 +3162,9 @@ function startBrowserSR() {
   if (!rec || listening) return false;
   pendingFinal = '';
   listening = true;
-  $('input').value = '';
+  if (!dictating) $('input').value = '';
   $('mic').classList.add('on');
-  setTalkState('слушаю…');
+  if (!dictating) setTalkState('слушаю…');
   try {
     rec.start();
     return true;
@@ -2312,11 +3176,11 @@ function startBrowserSR() {
 }
 
 function maybeListen() {
-  if (!dialogueOn || listening || streaming || ttsBusy) return;
+  if (dictating || !dialogueOn || listening || streaming || ttsBusy) return;
   if (asrReady) { startRecorder(); return; }
   if (rec) { startBrowserSR(); return; }
-  hint('Нет распознавания: локальный ASR не запущен, браузер микрофон не поддерживает.');
   setDialogue(false);
+  hint('Нет распознавания: локальный ASR не запущен, браузер микрофон не поддерживает.');
 }
 
 // вызывается, когда озвучка закончилась и очередь пуста
@@ -2350,17 +3214,44 @@ async function checkAsr() {
 
 $('talk').onclick = () => setDialogue(!dialogueOn);
 
-$('mic').onclick = () => {
-  if (listening) {
-    if (asrReady) stopRecorder(true);
-    else if (rec) { try { rec.stop(); } catch {} }
-    return;
-  }
-  if (dialogueOn) { maybeListen(); return; }
+// Голосовой ввод текста (push-to-talk): держишь сочетание — идёт запись,
+// отпускаешь — распознанное дописывается в поле. Ничего не отправляется.
+function startDictation() {
+  if (dictating) return;
+  if (listening) stopRecorder(true);
+  if (dialogueOn) setDialogue(false);
+  stopSpeech();
   recAutoSend = false;
-  if (asrReady) startRecorder();
-  else startBrowserSR();
-};
+  dictating = true;
+  dictatePrefix = $('input').value || '';
+  $('input').classList.add('dictating');
+  hint('🎤 Слушаю… отпустите клавиши, чтобы вставить текст в поле.');
+  if (asrReady) {
+    startRecorder();
+  } else if (!startBrowserSR()) {
+    endDictation();
+    hint('Распознавание недоступно — проверь микрофон в настройках.');
+  }
+}
+function startHoldDictation() {
+  startDictation();
+}
+function stopHoldDictation() {
+  if (!dictating) return;
+  if (listening) {
+    if (asrReady) stopRecorder(false);
+    else if (rec) { try { rec.stop(); } catch {} }
+  } else {
+    // запись ещё не успела начаться (например, ждём доступ к микрофону)
+    endDictation();
+    hideHint();
+  }
+}
+function toggleMic() {
+  if (dictating) stopHoldDictation();
+  else startHoldDictation();
+}
+$('mic').onclick = toggleMic;
 
 // ---------- голос: озвучка локальным нейро-TTS ----------
 // Голос = персона (её id соответствует голосу в ov_service.py).
@@ -2392,8 +3283,9 @@ function voiceList() {
   return out;
 }
 
-// голос, который персона хочет по умолчанию: все синтетические (VoiceDesign); если его нет — штатный голос персоны
-const PERSONA_VOICE = { default: ['narrator'], tsundere: ['anime', 'synth', 'tsundere'], sensei: ['sensei'] };
+// Голос жёстко привязан к характеру: у Цундере — «Синтетический · с характером» (synth),
+// если его нет — ближайшие штатные варианты. Выбора голоса в интерфейсе нет.
+const PERSONA_VOICE = { tsundere: ['synth', 'anime', 'tsundere'], default: ['narrator'], sensei: ['sensei'] };
 function personaVoiceFor(pid) {
   const ids = voiceList().map((v) => v.id);
   for (const want of [].concat(PERSONA_VOICE[pid] || [])) {
@@ -2406,55 +3298,11 @@ function personaVoiceFor(pid) {
 function personaVoiceId() {
   return personaVoiceFor(personaId);
 }
-
-// голос, сохранённый пользователем; если его больше нет (голос удалён) — штатный голос персоны
 function curVoiceId() {
-  const saved = localStorage.getItem('voiceId');
-  if (saved && voiceList().some((v) => v.id === saved)) return saved;
   return personaVoiceId();
 }
-
-// браузерный голос выбран осознанно (а не подставлен, пока нейро-TTS грузился)
 function userPickedBrowser() {
-  return localStorage.getItem('voiceId') === '__browser__';
-}
-
-function fillVoices() {
-  const sel = $('voiceSel');
-  sel.innerHTML = '';
-  for (const v of voiceList()) {
-    const o = document.createElement('option');
-    o.value = v.id;
-    o.textContent = v.label;
-    sel.appendChild(o);
-  }
-  // запасной вариант — системный голос браузера
-  const br = document.createElement('option');
-  br.value = '__browser__';
-  br.textContent = '🖥 Браузерный (быстрый)';
-  sel.appendChild(br);
-  // пока локальный TTS не поднялся, его голосов ещё нет — объясняем, почему
-  if (!ttsReady) {
-    const wait = document.createElement('option');
-    wait.value = '__loading__';
-    wait.textContent = '⏳ нейро-TTS ещё загружается…';
-    wait.disabled = true;
-    sel.appendChild(wait);
-  }
-  // Временная недоступность TTS не должна сбрасывать выбор пользователя на браузерный голос:
-  // показываем его голос персоны/выбранный, а состояние TTS видно в подписи рядом.
-  const want = userPickedBrowser() ? '__browser__' : curVoiceId();
-  if ([...sel.options].some((o) => o.value === want)) sel.value = want;
-}
-
-// список голосов из /api/tts/health: перерисовываем выпадашку, только если он изменился
-// (иначе открытый нативный список «схлопывался» бы при каждом опросе)
-function syncVoices(list) {
-  const sig = JSON.stringify(list);
-  if (sig === renderedVoices) return;
-  serverVoices = list;
-  fillVoices();
-  renderedVoices = sig;
+  return false;
 }
 
 async function checkTts() {
@@ -2466,19 +3314,12 @@ async function checkTts() {
     if (!j.ok) throw new Error(j.reason || 'нет');
     ttsFails = 0;
     ttsReady = true;
-    // движок озвучки задаёт только пользователь; сами на браузерный голос не переключаемся
-    ttsEngine = userPickedBrowser() ? 'browser' : 'local';
+    ttsEngine = 'local';
     el.textContent = '● нейро-TTS';
     el.className = 'tts-state ok';
     const eng = j.engine === 'omnivoice' ? 'OmniVoice' : (j.model || 'TTS');
     el.title = `${eng} на ${j.gpu || j.device}`;
-    const list = Object.entries(j.voices || {});
-    if (!was) renderedVoices = '';   // после возврата TTS обновляем и состав голосов, и выбранный
-    syncVoices(list);
-    if (!userPickedBrowser()) {
-      const want = curVoiceId();
-      if ([...$('voiceSel').options].some((o) => o.value === want)) $('voiceSel').value = want;
-    }
+    serverVoices = Object.entries(j.voices || {});
     return true;
   } catch (e) {
     ttsFails++;
@@ -2488,20 +3329,16 @@ async function checkTts() {
       return false;
     }
     ttsReady = false;
-    // браузерный голос — только если его выбрал пользователь; иначе оставляем его выбор,
-    // а speakText при необходимости сам попробует локальный TTS и лишь потом запасной вариант
-    ttsEngine = userPickedBrowser() ? 'browser' : 'local';
-    el.textContent = userPickedBrowser() ? '○ браузерный' : '○ нейро-TTS недоступен';
+    ttsEngine = 'local';
+    el.textContent = '○ нейро-TTS недоступен';
     el.className = 'tts-state';
     el.title = 'Локальный TTS не отвечает — при следующей реплике попробую снова. Системный голос браузера включится только как крайний запасной вариант.';
-    if (!was) fillVoices();
     return false;
   }
 }
 
 // при старте приложения TTS грузится ~20–60 с: пока его нет, опрашиваем (и в свёрнутом окне тоже)
 let ttsPollTimer = null;
-let renderedVoices = '';
 function pollTtsUntilReady() {
   if (ttsPollTimer) return;
   let tries = 0;
@@ -2531,24 +3368,6 @@ setInterval(() => {
   checkTts().catch(() => {});
 }, 20000);
 
-$('voiceSel').addEventListener('change', () => {
-  const v = $('voiceSel').value;
-  if (v === '__browser__') {
-    localStorage.setItem('voiceId', '__browser__');
-    ttsEngine = 'browser';
-    testVoice();
-  } else if (v && v !== '__loading__') {
-    localStorage.setItem('voiceId', v);
-    ttsEngine = 'local';
-    if (!ttsReady) { checkTts().catch(() => {}); pollTtsUntilReady(); }
-    testVoice();
-  }
-});
-$('rate').value = localStorage.getItem('rate') || '1';
-$('rate').addEventListener('change', () => {
-  localStorage.setItem('rate', $('rate').value);
-  localStorage.setItem('rateBase', $('rate').value);
-});
 $('voice').checked = localStorage.getItem('voiceOn') !== '0';
 $('voice').addEventListener('change', () => {
   localStorage.setItem('voiceOn', $('voice').checked ? '1' : '0');
@@ -2591,7 +3410,7 @@ function audioCtx() {
 
 async function synthBuffer(text, token) {
   const voice = curVoiceId();
-  const speed = Number($('rate').value) || 1;
+  const speed = speechRate || 1;
   // ключ кэша — голос + скорость + текст: иначе после смены голоса играл старый
   const key = `${voice}|${speed}|${text}`;
   const cached = bufferCache.get(key);
@@ -2614,7 +3433,7 @@ function browserSpeak(text, token) {
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'ru-RU';
-    u.rate = Number($('rate').value) || 1;
+    u.rate = speechRate || 1;
     const all = speechSynthesis.getVoices().filter((v) => /ru/i.test(v.lang));
     const pick = all.find((v) => /Google/i.test(v.name)) || all[0];
     if (pick) u.voice = pick;
@@ -2717,11 +3536,15 @@ function autoGrow() {
 $('input').addEventListener('input', autoGrow);
 $('send').onclick = send;
 $('input').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); send(); }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && e.ctrlKey) { e.preventDefault(); $('mic').click(); }
-  if (e.key === 'Escape') { closeProgress(); stopSpeech(); }
+  if (e.key === 'Escape') {
+    closeProgress();
+    if ($('settingsModal')?.classList.contains('open')) closeSettings();
+    if ($('keysModal')?.classList.contains('open')) closeKeys();
+    stopSpeech();
+  }
 });
 
 // ---------- запуск ----------
@@ -2736,7 +3559,7 @@ async function boot() {
   if (dialogueOn) $('talk').classList.add('on');
   setTalkState('');
   await refreshProgress();
-  applyPersona({ keepVoice: true });
+  applyPersona();
   checkModels();
   await loadTasks();
   refreshSessions();

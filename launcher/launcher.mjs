@@ -9,6 +9,7 @@
 import { spawn, execFile } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, appendFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
+import { get as httpGet } from 'node:http';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,7 +19,7 @@ const PORT = Number(process.env.PORT || 7777);
 const TTS_PORT = Number(process.env.TTS_PORT || 7788);
 const URL = `http://127.0.0.1:${PORT}`;
 const DATA = join(APP_DIR, 'data');
-const PROFILE = join(DATA, 'app-profile');
+const PROFILE = process.env.APP_PROFILE_DIR || join(DATA, 'app-profile');
 const LOG = join(DATA, 'server.log');
 const TTS_LOG = join(DATA, 'tts.log');
 
@@ -59,9 +60,10 @@ function findBrowser() {
 
 function chromePidsWithProfile() {
   return new Promise((resolve) => {
+    const marker = PROFILE.replace(/'/g, "''");
     const ps =
       `Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" | ` +
-      `Where-Object { $_.CommandLine -like '*app-profile*' } | ` +
+      `Where-Object { $_.CommandLine -like '*${marker}*' } | ` +
       `Select-Object -ExpandProperty ProcessId`;
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true }, (err, out) => {
       if (err) return resolve([]);
@@ -76,10 +78,46 @@ function killByPort(port) {
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true }, () => resolve());
   });
 }
+function killPidTree(pid) {
+  if (!pid) return Promise.resolve();
+  return new Promise((resolve) => {
+    execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => resolve());
+  });
+}
+function pidsByPort(port) {
+  return new Promise((resolve) => {
+    const ps = `Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique`;
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true }, (err, out) => {
+      if (err) return resolve([]);
+      resolve(String(out).split(/\r?\n/).map((s) => s.trim()).filter((s) => /^\d+$/.test(s)));
+    });
+  });
+}
+function httpJson(port, path, timeout = 900) {
+  return new Promise((resolve) => {
+    const req = httpGet({ host: '127.0.0.1', port, path, timeout }, (res) => {
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { data += c; });
+      res.on('end', () => { try { resolve(JSON.parse(data)); } catch { resolve(null); } });
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
 
+// TTS запускается вместе с окном и останавливается при его закрытии.
+// Если OmniVoice уже работает (например, остался от прошлого запуска) — «усыновляем»
+// его и всё равно гасим при закрытии окна; чужие сервисы на порту не трогаем.
 async function startTts() {
   if (await portOpen(TTS_PORT, 400)) {
-    log('TTS уже работает — переиспользую');
+    const health = await httpJson(TTS_PORT, '/health');
+    if (health && health.ok && String(health.engine || '').toLowerCase().includes('omnivoice')) {
+      const pids = await pidsByPort(TTS_PORT);
+      log('TTS уже запущен (OmniVoice) — остановлю его при закрытии окна' + (pids.length ? `, pid ${pids.join(',')}` : ''));
+      return { adopted: true, proc: null, pids };
+    }
+    log('порт TTS занят другим сервисом — не трогаю его');
     return null;
   }
   if (!existsSync(OV_PY) || !existsSync(OV_SVC)) {
@@ -102,8 +140,40 @@ async function startTts() {
     },
   });
   proc.on('exit', (code) => log(`TTS завершился, код ${code}`));
-  // ждём загрузки модели (до 90 с), но окно не держим
-  return proc;
+  return { adopted: false, proc, pids: [] };
+}
+
+async function stopTts(tts) {
+  if (!tts) return;
+  log(tts.proc ? 'останавливаю TTS, запущенный лаунчером' : 'останавливаю TTS, работавший до запуска окна');
+  if (tts.proc) {
+    await killPidTree(tts.proc.pid);
+    for (let i = 0; i < 8; i++) {
+      await sleep(250);
+      if (!(await portOpen(TTS_PORT, 250))) return;
+    }
+  }
+  if (await portOpen(TTS_PORT, 300)) {
+    log(`TTS всё ещё слушает порт ${TTS_PORT} — останавливаю процесс на порту`);
+    await killByPort(TTS_PORT);
+    await sleep(500);
+  }
+  if (await portOpen(TTS_PORT, 250)) log('не удалось остановить TTS — порт всё ещё занят');
+  else log('TTS остановлен');
+}
+
+async function stopServer(server) {
+  if (!server) {
+    log('сервер был запущен не мной — оставляю работать');
+    return;
+  }
+  log('останавливаю сервер, который запустил лаунчер');
+  await killPidTree(server.pid);
+  for (let i = 0; i < 6; i++) {
+    await sleep(250);
+    if (!(await portOpen(PORT, 250))) return;
+  }
+  if (await portOpen(PORT, 300)) await killByPort(PORT);
 }
 
 async function main() {
@@ -132,60 +202,62 @@ async function main() {
     log('сервер уже работает — переиспользую');
   }
 
-  // TTS стартует параллельно: окно откроется сразу, а клиент сам дождётся /api/tts/health
-  tts = await startTts();
-
-  const browser = findBrowser();
+  const browser = process.env.APP_BROWSER || findBrowser();
   if (!browser) {
     log('Chrome/Edge не найден — открываю браузером по умолчанию');
     execFile('cmd.exe', ['/c', 'start', '', URL], { windowsHide: true });
+    await stopServer(server);
     return;
   }
+
+  // TTS стартует вместе с окном: модель грузится параллельно, клиент ждёт /api/tts/health.
+  tts = await startTts();
 
   const args = [
     `--app=${URL}`,
     `--user-data-dir=${PROFILE}`,
     '--no-first-run',
     '--no-default-browser-check',
+    '--disable-background-mode',
     '--disable-features=Translate,MediaRouter',
     '--window-size=1280,900',
   ];
 
   log(`запускаю окно приложения: ${browser}`);
-  const win = spawn(browser, args, { detached: false, stdio: 'ignore', windowsHide: false });
+  // .mjs/.js в APP_BROWSER — тестовый «браузер»-заглушка (спит и завершается)
+  const fakeJs = /\.(mjs|cjs|js)$/i.test(browser);
+  const win = spawn(fakeJs ? process.execPath : browser, fakeJs ? [browser] : args, { detached: false, stdio: 'ignore', windowsHide: false });
+  log('окно открыто — жду закрытия');
 
-  await new Promise((resolve) => {
-    win.on('exit', resolve);
-    win.on('error', (e) => { log('ошибка запуска браузера: ' + e.message); resolve(); });
+  const exit = await new Promise((resolve) => {
+    win.once('exit', (code, signal) => resolve({ code, signal, error: null }));
+    win.once('error', (e) => resolve({ error: e }));
   });
+  if (exit.error) log('ошибка запуска браузера: ' + exit.error.message);
+  else log(`процесс окна завершился (код ${exit.code ?? '—'})`);
 
-  for (let i = 0; i < 20; i++) {
-    const pids = await chromePidsWithProfile();
-    if (pids.length === 0) break;
-    await sleep(500);
+  // Обычно процесс Chrome живёт ровно столько, сколько открыто окно приложения.
+  // Если окно ушло в уже работающий процесс Chrome (или остались дочерние процессы) —
+  // ждём, пока ВСЕ окна этого профиля закроются, и только тогда гасим сервисы.
+  let remaining = [];
+  for (let i = 0; i < 8; i++) {
+    await sleep(350);
+    remaining = await chromePidsWithProfile();
+    if (remaining.length === 0) break;
+  }
+  if (remaining.length > 0) {
+    log('окно приложения работает в уже запущенном процессе Chrome — жду его закрытия');
+    while (true) {
+      await sleep(1500);
+      remaining = await chromePidsWithProfile();
+      if (remaining.length === 0) break;
+    }
+    log('все окна приложения закрыты');
   }
 
-  const stillOpen = (await chromePidsWithProfile()).length > 0;
-  if (stillOpen) {
-    log('окно приложения ещё открыто в другом процессе — сервер оставляю');
-    return;
-  }
-
-  if (server) {
-    log('окно закрыто — останавливаю сервер, который запустил сам');
-    server.kill();
-    await sleep(400);
-    if (await portOpen(PORT, 300)) await killByPort(PORT);
-  } else {
-    log('сервер был запущен не мной — оставляю работать');
-  }
-
-  if (tts) {
-    log('окно закрыто — останавливаю TTS, который запустил сам');
-    tts.kill();
-    await sleep(400);
-    if (await portOpen(TTS_PORT, 300)) await killByPort(TTS_PORT);
-  }
+  log('окно закрыто — останавливаю TTS и сервер');
+  await stopTts(tts);
+  await stopServer(server);
 }
 
 main().catch((e) => {

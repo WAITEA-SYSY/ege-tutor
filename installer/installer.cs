@@ -329,7 +329,7 @@ namespace EgeTutorSetup
             {
                 string low = dir.TrimEnd('\\').ToLowerInvariant().Replace("'", "''");
                 int selfPid = System.Diagnostics.Process.GetCurrentProcess().Id;
-                string script = "$me=" + selfPid + "; $names=@('node.exe','python.exe','chrome.exe','msedge.exe','wscript.exe'); Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $me -and $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains('" + low + "') -and ($names -contains $_.Name.ToLowerInvariant()) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
+                string script = "$me=" + selfPid + "; $names=@('node.exe','python.exe','chrome.exe','msedge.exe','wscript.exe','ege-tutor.exe'); Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $me -and $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains('" + low + "') -and ($names -contains $_.Name.ToLowerInvariant()) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
                 System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + EncodePs(script));
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
@@ -556,8 +556,16 @@ namespace EgeTutorSetup
                 {
                     try
                     {
+                        string exe = Path.Combine(dir, "ege-tutor.exe");
                         string vbs = Path.Combine(dir, "launcher", "start.vbs");
-                        if (File.Exists(vbs))
+                        if (File.Exists(exe))
+                        {
+                            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(exe, "");
+                            psi.WorkingDirectory = dir;
+                            psi.UseShellExecute = false;
+                            System.Diagnostics.Process.Start(psi);
+                        }
+                        else if (File.Exists(vbs))
                         {
                             System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "wscript.exe"), "\"" + vbs + "\"");
                             psi.WorkingDirectory = dir;
@@ -584,7 +592,7 @@ namespace EgeTutorSetup
                 lblStatus.Text = "Ошибка настройки.";
                 Log("ERROR: post-install: " + ex.Message);
                 if (silent) { Environment.ExitCode = 1; Close(); return; }
-                MessageBox.Show(this, "Файлы распакованы, но настройка не завершилась:\r\n" + ex.Message + "\r\n\r\nПапка: " + dir + "\r\nМожно запустить вручную: launcher\\start.vbs", AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Файлы распакованы, но настройка не завершилась:\r\n" + ex.Message + "\r\n\r\nПапка: " + dir + "\r\nМожно запустить вручную: ege-tutor.exe или launcher\\start.vbs", AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -615,20 +623,24 @@ namespace EgeTutorSetup
                 File.WriteAllLines(venvCfg, lines, new UTF8Encoding(false));
             }
 
-            // 2) ярлыки
+            // 2) ярлыки: нативный ege-tutor.exe (Rust/Tauri), иначе старый запуск через start.vbs
             string wscript = Path.Combine(Environment.SystemDirectory, "wscript.exe");
+            string exe = Path.Combine(dir, "ege-tutor.exe");
             string vbs = Path.Combine(dir, "launcher", "start.vbs");
+            bool hasExe = File.Exists(exe);
+            string lnkTarget = hasExe ? exe : wscript;
+            string lnkArgs = hasExe ? "" : "\"" + vbs + "\"";
             string icon = Path.Combine(dir, "public", "app.ico");
             string desc = "ЕГЭ-репетитор: голосовой разбор задач по профильной математике, информатике и русскому";
             if (chkDesktop.Checked)
             {
                 string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                CreateShortcut(Path.Combine(desktop, "ЕГЭ-репетитор.lnk"), wscript, "\"" + vbs + "\"", dir, icon, desc);
+                CreateShortcut(Path.Combine(desktop, "ЕГЭ-репетитор.lnk"), lnkTarget, lnkArgs, dir, icon, desc);
             }
             if (chkStart.Checked)
             {
                 string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-                CreateShortcut(Path.Combine(programs, "ЕГЭ-репетитор.lnk"), wscript, "\"" + vbs + "\"", dir, icon, desc);
+                CreateShortcut(Path.Combine(programs, "ЕГЭ-репетитор.lnk"), lnkTarget, lnkArgs, dir, icon, desc);
                 string unins = Path.Combine(dir, "uninstall.exe");
                 if (File.Exists(unins))
                     CreateShortcut(Path.Combine(programs, "Удалить ЕГЭ-репетитор.lnk"), unins, "", dir, icon, "Удалить ЕГЭ-репетитор");

@@ -156,14 +156,14 @@
 
     const out = [];
     for (const poly of polys) {
-      out.push(`<polygon points="${poly.map(fp).join(' ')}" fill="rgba(120,170,255,.10)" stroke="none"/>`);
+      out.push(`<polygon points="${poly.map(fp).join(' ')}" fill="var(--fig-fill)" stroke="none"/>`);
     }
     for (const c of circles) {
-      out.push(`<circle cx="${px(c.c).toFixed(1)}" cy="${py(c.c).toFixed(1)}" r="${(c.r * k).toFixed(1)}" fill="none" stroke="#9fc0ff" stroke-width="1.7"/>`);
+      out.push(`<circle cx="${px(c.c).toFixed(1)}" cy="${py(c.c).toFixed(1)}" r="${(c.r * k).toFixed(1)}" fill="none" stroke="var(--fig-line)" stroke-width="1.7"/>`);
     }
     for (const s of segs) {
       out.push(
-        `<line x1="${px(s.e[0]).toFixed(1)}" y1="${py(s.e[0]).toFixed(1)}" x2="${px(s.e[1]).toFixed(1)}" y2="${py(s.e[1]).toFixed(1)}" stroke="#9fc0ff" stroke-width="1.9" stroke-linecap="round"${s.dash ? ' stroke-dasharray="6 5"' : ''}/>`
+        `<line x1="${px(s.e[0]).toFixed(1)}" y1="${py(s.e[0]).toFixed(1)}" x2="${px(s.e[1]).toFixed(1)}" y2="${py(s.e[1]).toFixed(1)}" stroke="var(--fig-line)" stroke-width="1.9" stroke-linecap="round"${s.dash ? ' stroke-dasharray="6 5"' : ''}/>`
       );
     }
     for (const r of rights) {
@@ -176,7 +176,7 @@
       const p1 = [v[0] + u[0] * s, v[1] + u[1] * s];
       const p3 = [v[0] + w[0] * s, v[1] + w[1] * s];
       const p2 = [p1[0] + w[0] * s, p1[1] + w[1] * s];
-      out.push(`<path d="M${p1[0].toFixed(1)},${p1[1].toFixed(1)} L${p2[0].toFixed(1)},${p2[1].toFixed(1)} L${p3[0].toFixed(1)},${p3[1].toFixed(1)}" fill="none" stroke="#9fc0ff" stroke-width="1.4"/>`);
+      out.push(`<path d="M${p1[0].toFixed(1)},${p1[1].toFixed(1)} L${p2[0].toFixed(1)},${p2[1].toFixed(1)} L${p3[0].toFixed(1)},${p3[1].toFixed(1)}" fill="none" stroke="var(--fig-line)" stroke-width="1.4"/>`);
     }
     for (const a of arcs) {
       const v = [px(a.at), py(a.at)];
@@ -192,7 +192,7 @@
       const s0 = [v[0] + Math.cos(a1) * r, v[1] + Math.sin(a1) * r];
       const s1 = [v[0] + Math.cos(a2) * r, v[1] + Math.sin(a2) * r];
       const sweep = d > 0 ? 1 : 0;
-      out.push(`<path d="M${s0[0].toFixed(1)},${s0[1].toFixed(1)} A${r.toFixed(1)},${r.toFixed(1)} 0 0 ${sweep} ${s1[0].toFixed(1)},${s1[1].toFixed(1)}" fill="none" stroke="#9fc0ff" stroke-width="1.4"/>`);
+      out.push(`<path d="M${s0[0].toFixed(1)},${s0[1].toFixed(1)} A${r.toFixed(1)},${r.toFixed(1)} 0 0 ${sweep} ${s1[0].toFixed(1)},${s1[1].toFixed(1)}" fill="none" stroke="var(--fig-line)" stroke-width="1.4"/>`);
     }
     for (const t of ticks) {
       const a = [px(t.e[0]), py(t.e[0])];
@@ -203,7 +203,7 @@
       for (let i = 0; i < t.n; i++) {
         const off = (i - (t.n - 1) / 2) * 7;
         const c = [m[0] + u[0] * off, m[1] + u[1] * off];
-        out.push(`<line x1="${(c[0] - nm[0] * 6).toFixed(1)}" y1="${(c[1] - nm[1] * 6).toFixed(1)}" x2="${(c[0] + nm[0] * 6).toFixed(1)}" y2="${(c[1] + nm[1] * 6).toFixed(1)}" stroke="#9fc0ff" stroke-width="1.4"/>`);
+        out.push(`<line x1="${(c[0] - nm[0] * 6).toFixed(1)}" y1="${(c[1] - nm[1] * 6).toFixed(1)}" x2="${(c[0] + nm[0] * 6).toFixed(1)}" y2="${(c[1] + nm[1] * 6).toFixed(1)}" stroke="var(--fig-line)" stroke-width="1.4"/>`);
       }
     }
 
@@ -218,19 +218,19 @@
     for (const [name, p] of Object.entries(pts)) {
       const vx = px(p);
       const vy = py(p);
-      out.push(`<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="2.6" fill="#dfe9ff"/>`);
+      out.push(`<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="2.6" fill="var(--fig-pt)"/>`);
       if (hidden.has(name)) continue;
       let dx = vx - csx;
       let dy = vy - csy;
       const l = Math.hypot(dx, dy);
       if (l < 1) { dx = 0.7; dy = -0.7; } else { dx /= l; dy /= l; }
       out.push(
-        `<text x="${(vx + dx * 15).toFixed(1)}" y="${(vy + dy * 15).toFixed(1)}" fill="#dbe7ff" font-size="15" font-style="italic" font-family="Georgia,'Times New Roman',serif" text-anchor="middle" dominant-baseline="middle">${figEsc(name)}</text>`
+        `<text x="${(vx + dx * 15).toFixed(1)}" y="${(vy + dy * 15).toFixed(1)}" fill="var(--fig-txt)" font-size="15" font-style="italic" font-family="Georgia,'Times New Roman',serif" text-anchor="middle" dominant-baseline="middle">${figEsc(name)}</text>`
       );
     }
     for (const t of texts) {
       out.push(
-        `<text x="${(px(t.at) + t.dx).toFixed(1)}" y="${(py(t.at) + t.dy).toFixed(1)}" fill="#dbe7ff" font-size="14" font-style="italic" font-family="Georgia,'Times New Roman',serif" text-anchor="middle" dominant-baseline="middle">${figEsc(t.text)}</text>`
+        `<text x="${(px(t.at) + t.dx).toFixed(1)}" y="${(py(t.at) + t.dy).toFixed(1)}" fill="var(--fig-txt)" font-size="14" font-style="italic" font-family="Georgia,'Times New Roman',serif" text-anchor="middle" dominant-baseline="middle">${figEsc(t.text)}</text>`
       );
     }
 

@@ -1,12 +1,20 @@
 ' Запуск ЕГЭ-репетитора без окна консоли.
-' Вызывает launcher.mjs через node.exe; всё остальное он делает сам.
+' Если рядом есть нативный ege-tutor.exe (Rust + Tauri) — запускаем его,
+' иначе старый Node-лаунчер (Chrome + launcher.mjs).
 Option Explicit
 
-Dim sh, fso, base, nodeExe, cmd
+Dim sh, fso, base, nodeExe, cmd, exe
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 
 base = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))
+exe = base & "\ege-tutor.exe"
+
+If fso.FileExists(exe) Then
+  sh.CurrentDirectory = base
+  sh.Run """" & exe & """", 1, False
+  WScript.Quit
+End If
 
 ' ищем node: сначала рядом с приложением (установщик кладёт его туда),
 ' потом старый системный путь, потом PATH

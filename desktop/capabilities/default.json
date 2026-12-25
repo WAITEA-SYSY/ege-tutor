@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Главное окно ЕГЭ-репетитора (UI отдаёт локальный сервер)",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:7777/*"]
+  },
+  "permissions": ["core:default", "allow-set-global-hotkeys"]
+}

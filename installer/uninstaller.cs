@@ -100,7 +100,7 @@ namespace EgeTutorUninstall
             {
                 string low = dir.TrimEnd('\\').ToLowerInvariant().Replace("'", "''");
                 int selfPid = Process.GetCurrentProcess().Id;
-                string script = "$me=" + selfPid + "; $names=@('node.exe','python.exe','chrome.exe','msedge.exe','wscript.exe'); Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $me -and $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains('" + low + "') -and ($names -contains $_.Name.ToLowerInvariant()) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
+                string script = "$me=" + selfPid + "; $names=@('node.exe','python.exe','chrome.exe','msedge.exe','wscript.exe','ege-tutor.exe'); Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $me -and $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains('" + low + "') -and ($names -contains $_.Name.ToLowerInvariant()) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
                 string enc = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
                 ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + enc);
                 psi.UseShellExecute = false;
