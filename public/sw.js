@@ -2,7 +2,7 @@
 // открывалось с домашнего экрана телефона даже при плохой сети.
 // API (/api/*) НИКОГДА не кэшируем — там живые ответы моделей.
 
-const CACHE = 'ege-tutor-v15';
+const CACHE = 'ege-tutor-v16';
 const SHELL = [
   '/',
   '/manifest.webmanifest',

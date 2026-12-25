@@ -13,6 +13,7 @@ import { generateTasks } from './lib/generator.mjs';
 import { validateCustomTask, mergeCustomTasks } from './lib/tasks.mjs';
 import { templateContext, validateTemplates } from './lib/templates.mjs';
 import { createLocalLlm, LOCAL_PROVIDER } from './lib/local-llm.mjs';
+import { createTtsModels } from './lib/tts-models.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 7777);
@@ -57,6 +58,7 @@ let CFG = loadConfig();
 loadLocalKeys();
 const PROVIDERS = JSON.parse(readFileSync(join(HERE, 'providers.json'), 'utf8'));
 const localLlm = createLocalLlm({ appDir: HERE, port: Number(process.env.LOCAL_LLM_PORT || 7790) });
+const ttsModels = createTtsModels({ appDir: HERE, onInstalled: () => { ttsLoadModels().catch(() => {}); } });
 
 function providerFor(id) {
   if (id === LOCAL_PROVIDER) {
@@ -446,6 +448,22 @@ async function asrTranscribe(audio) {
   const text = await r.text();
   if (!r.ok) throw Object.assign(new Error(text.slice(0, 200) || `HTTP ${r.status}`), { status: r.status });
   return text;
+}
+
+async function ttsLoadModels() {
+  try {
+    const r = await fetch(`${TTS_URL}/load`, { method: 'POST', signal: AbortSignal.timeout(5000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.ok === false) {
+      return { ok: false, error: j.error || `TTS ответил ${r.status}`, need_models: !!j.need_models };
+    }
+    return { ok: true, ...j };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e.name === 'TimeoutError' ? 'TTS не ответил вовремя' : 'TTS недоступен — перезапусти приложение',
+    };
+  }
 }
 
 async function ttsSpeak({ text, voice, speed, instruct }) {
@@ -935,9 +953,33 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { ok: true, task: v.task, count: (BANKS[subject]?.tasks || []).length });
     }
 
+    // ----- модели голоса (TTS): OmniVoice + Whisper, загрузка с докачкой -----
+    if (path === '/api/tts-models/status' && req.method === 'GET') {
+      return json(res, 200, ttsModels.status());
+    }
+    if (path === '/api/tts-models/install' && req.method === 'POST') {
+      return json(res, 200, { ok: true, status: ttsModels.startInstall() });
+    }
+    if (path === '/api/tts-models/cancel' && req.method === 'POST') {
+      return json(res, 200, { ok: true, status: await ttsModels.cancelInstall() });
+    }
+    if (path === '/api/tts-models/uninstall' && req.method === 'POST') {
+      try {
+        return json(res, 200, { ok: true, status: await ttsModels.uninstall() });
+      } catch (e) {
+        return json(res, 409, { error: e.message, status: ttsModels.status() });
+      }
+    }
+
     // ----- локальный TTS: OmniVoice на GPU -----
     if (path === '/api/tts/health') {
       return json(res, 200, await ttsHealth());
+    }
+
+    // попросить TTS-сервис загрузить модель из tts/models (если он ждал модели)
+    if (path === '/api/tts/load' && req.method === 'POST') {
+      const r = await ttsLoadModels();
+      return json(res, r.ok ? 200 : 502, r);
     }
 
     // ----- локальное распознавание речи (для режима диалога) -----
@@ -1215,6 +1257,6 @@ server.listen(PORT, HOST, () => {
 // Локальная модель стартует вместе с сервером, если уже установлена.
 localLlm.init();
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-  process.on(sig, () => { localLlm.shutdownSync(); process.exit(0); });
+  process.on(sig, () => { localLlm.shutdownSync(); ttsModels.shutdownSync(); process.exit(0); });
 }
-process.on('exit', () => localLlm.shutdownSync());
+process.on('exit', () => { localLlm.shutdownSync(); ttsModels.shutdownSync(); });

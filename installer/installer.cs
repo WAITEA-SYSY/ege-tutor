@@ -412,7 +412,7 @@ namespace EgeTutorSetup
                 }
                 else
                 {
-                    worker.ReportProgress(100, "Модели не выбраны — приложение установится без нейро-TTS (доставить позже: setup_models.bat).");
+                    worker.ReportProgress(100, "Модели не выбраны — приложение установится без нейро-TTS (доставить позже: «Настройки → Голос (TTS)» или setup_models.bat).");
                 }
                 e.Result = new string[] { "ok", dir };
             }
@@ -432,15 +432,15 @@ namespace EgeTutorSetup
             string omni = Path.Combine(omniDir, "model.safetensors");
             string omniTok = Path.Combine(omniDir, "audio_tokenizer", "model.safetensors");
             string whis = Path.Combine(whisDir, "model.safetensors");
-            bool haveOmni = File.Exists(omni) && new FileInfo(omni).Length > 1000000000L && File.Exists(omniTok) && new FileInfo(omniTok).Length > 100000000L;
-            bool haveWhis = File.Exists(whis) && new FileInfo(whis).Length > 1000000000L;
+            bool haveOmni = File.Exists(omni) && new FileInfo(omni).Length > 1000000000L && File.Exists(omniTok) && new FileInfo(omniTok).Length > 100000000L && File.Exists(Path.Combine(omniDir, ".fetched"));
+            bool haveWhis = File.Exists(whis) && new FileInfo(whis).Length > 1000000000L && File.Exists(Path.Combine(whisDir, ".fetched"));
             if (haveOmni && haveWhis)
             {
                 bg.ReportProgress(100, "Модели уже установлены.");
                 return;
             }
             if (!File.Exists(py) || !File.Exists(fetch)) throw new Exception("в установке нет runtime\\python или tts\\fetch.py");
-            bg.ReportProgress(46, "Скачивание моделей OmniVoice и Whisper (~4,7 ГБ)…");
+            bg.ReportProgress(46, "Скачивание моделей OmniVoice и Whisper (~4,9 ГБ)…");
             System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(py);
             psi.Arguments = "\"" + fetch + "\" k2-fsa/OmniVoice openai/whisper-large-v3-turbo --dest \"" + modelsDir + "\" --workers 24 --chunk 4";
             psi.UseShellExecute = false;
@@ -494,8 +494,8 @@ namespace EgeTutorSetup
                 p.WaitForExit();
                 if (p.ExitCode != 0) throw new Exception("загрузчик моделей завершился с кодом " + p.ExitCode + " " + errOut.ToString().Trim());
             }
-            haveOmni = File.Exists(omni) && new FileInfo(omni).Length > 1000000000L && File.Exists(omniTok) && new FileInfo(omniTok).Length > 100000000L;
-            haveWhis = File.Exists(whis) && new FileInfo(whis).Length > 1000000000L;
+            haveOmni = File.Exists(omni) && new FileInfo(omni).Length > 1000000000L && File.Exists(omniTok) && new FileInfo(omniTok).Length > 100000000L && File.Exists(Path.Combine(omniDir, ".fetched"));
+            haveWhis = File.Exists(whis) && new FileInfo(whis).Length > 1000000000L && File.Exists(Path.Combine(whisDir, ".fetched"));
             if (!haveOmni || !haveWhis) throw new Exception("модели скачаны не полностью — проверь интернет и повтори установку (уже скачанное сохранится)");
             bg.ReportProgress(100, "Модели OmniVoice и Whisper скачаны.");
         }

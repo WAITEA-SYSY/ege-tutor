@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
 
-echo === Установка нейро-TTS OmniVoice + распознавания Whisper (один раз, ~5 ГБ) ===
+echo === Установка нейро-TTS OmniVoice + распознавания Whisper (один раз, ~4.9 ГБ) ===
 echo Нужен интернет. Займёт 5-20 минут в зависимости от скорости.
 
 where uv >nul 2>nul

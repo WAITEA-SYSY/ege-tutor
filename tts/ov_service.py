@@ -259,6 +259,40 @@ class Engine:
         self.asr_ready = False
         self.asr_error = None
         self.asr_prompt_ids = None
+        # состояние фоновой загрузки модели (сервис поднимается сразу, даже пока модели нет)
+        self.ready = False
+        self.loading = False
+        self.need_models = False
+        self.load_error = None
+        self.state_lock = threading.Lock()
+
+    def start_load(self):
+        """Запустить загрузку модели в фоне. Возвращает: ready | loading | need_models | error."""
+        with self.state_lock:
+            if self.ready:
+                return "ready"
+            if self.loading:
+                return "loading"
+            if not local_dir(MODEL_ID):
+                self.need_models = True
+                self.load_error = None
+                return "need_models"
+            self.loading = True
+            self.need_models = False
+            self.load_error = None
+        threading.Thread(target=self._load_worker, name="ov-load", daemon=True).start()
+        return "loading"
+
+    def _load_worker(self):
+        try:
+            self.load()
+        except Exception as e:
+            self.ready = False
+            self.load_error = f"{type(e).__name__}: {e}"
+            log(f"ERROR загрузка модели: {self.load_error}")
+        finally:
+            with self.state_lock:
+                self.loading = False
 
     def load(self):
         os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
@@ -273,7 +307,9 @@ class Engine:
         from omnivoice import OmniVoice
 
         t0 = time.time()
-        src = local_dir(MODEL_ID) or MODEL_ID
+        src = local_dir(MODEL_ID)
+        if not src:
+            raise RuntimeError(f"модели {MODEL_ID} не установлены (tts/models/{MODEL_ID.replace('/', '__')})")
         log(f"гружу {src} на {self.device}…")
         dtype = torch.float16 if self.device.startswith("cuda") else torch.float32
         self.model = OmniVoice.from_pretrained(
@@ -298,6 +334,9 @@ class Engine:
             except Exception as e:
                 log(f"WARN: прогрев не удался ({type(e).__name__}: {e})")
         self.load_asr()
+        self.ready = True
+        self.load_error = None
+        self.need_models = False
 
     def load_asr(self):
         if not ASR_ENABLED:
@@ -306,7 +345,12 @@ class Engine:
             return
         try:
             t0 = time.time()
-            src = local_dir(ASR_MODEL) or ASR_MODEL
+            src = local_dir(ASR_MODEL)
+            if not src:
+                self.asr_ready = False
+                self.asr_error = "модель Whisper не установлена"
+                log(f"WARN: {self.asr_error} — диалог будет без распознавания")
+                return
             log(f"гружу ASR {src}…")
             self.model.load_asr_model(src, device=self.device)
             self.asr_ready = True
@@ -462,21 +506,57 @@ def read_raw(handler, limit=48 * 1024 * 1024):
 
 
 def asr_info():
+    reason = ENGINE.asr_error
+    if reason is None and not ENGINE.ready:
+        reason = "модели TTS не установлены" if ENGINE.need_models else ("модель ещё загружается" if ENGINE.loading else ENGINE.load_error)
     return {
         "ok": bool(ENGINE.asr_ready),
         "engine": "whisper" if ENGINE.asr_ready else None,
         "model": ASR_MODEL if ASR_ENABLED else None,
         "language": ASR_LANG,
         "device": ENGINE.device,
-        "reason": ENGINE.asr_error,
+        "reason": reason,
+    }
+
+
+def health_info():
+    """Состояние сервиса: ok=true только когда модель реально загружена и готова к синтезу."""
+    base = {
+        "engine": "omnivoice",
+        "model": MODEL_ID,
+        "device": ENGINE.device,
+        "sr": ENGINE.sr,
+    }
+    if not ENGINE.ready:
+        reason = ENGINE.load_error or (
+            "модели голоса (OmniVoice и Whisper) не установлены — скачайте их в настройках приложения"
+            if ENGINE.need_models
+            else ("модель загружается" if ENGINE.loading else "модель не загружена")
+        )
+        return {
+            **base,
+            "ok": False,
+            "loading": bool(ENGINE.loading),
+            "need_models": bool(ENGINE.need_models),
+            "reason": reason,
+            "asr": asr_info(),
+        }
+    return {
+        **base,
+        "ok": True,
+        "loading": False,
+        "need_models": False,
+        "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+        "voices": {k: v["label"] for k, v in VOICE_SPECS.items()},
+        "asr": asr_info(),
     }
 
 
 def main():
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    ENGINE.load()
-    log(f"OmniVoice-сервис слушает http://{HOST}:{PORT}")
+    start_state = ENGINE.start_load()
+    log(f"OmniVoice-сервис слушает http://{HOST}:{PORT} (модель: {start_state})")
 
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -514,24 +594,28 @@ def main():
                 body = json.dumps(asr_info(), ensure_ascii=False).encode("utf-8")
                 return self._send(200, body, "application/json; charset=utf-8")
             if self.path.startswith("/health"):
-                body = json.dumps(
-                    {
-                        "ok": True,
-                        "engine": "omnivoice",
-                        "model": MODEL_ID,
-                        "device": ENGINE.device,
-                        "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
-                        "voices": {k: v["label"] for k, v in VOICE_SPECS.items()},
-                        "sr": ENGINE.sr,
-                        "asr": asr_info(),
-                    },
-                    ensure_ascii=False,
-                ).encode("utf-8")
+                body = json.dumps(health_info(), ensure_ascii=False).encode("utf-8")
                 return self._send(200, body, "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 
         def do_POST(self):
             try:
+                if self.path.startswith("/load"):
+                    st = ENGINE.start_load()
+                    if st == "need_models":
+                        body = json.dumps(
+                            {"ok": False, "need_models": True, "error": "модели TTS не установлены"},
+                            ensure_ascii=False,
+                        ).encode("utf-8")
+                        return self._send(409, body, "application/json; charset=utf-8")
+                    if st == "error":
+                        body = json.dumps(
+                            {"ok": False, "error": ENGINE.load_error or "модель не загрузилась"},
+                            ensure_ascii=False,
+                        ).encode("utf-8")
+                        return self._send(500, body, "application/json; charset=utf-8")
+                    body = json.dumps({"ok": True, "state": st}, ensure_ascii=False).encode("utf-8")
+                    return self._send(200, body, "application/json; charset=utf-8")
                 if self.path.startswith("/reload"):
                     ENGINE.prompts.clear()
                     added = scan_voice_dirs()
@@ -544,6 +628,12 @@ def main():
                         log(f"перечитаны голоса, новые: {', '.join(added)}")
                     return self._send(200, b'{"ok":true}', "application/json")
                 if self.path.startswith("/tts"):
+                    if not ENGINE.ready:
+                        body = json.dumps(
+                            {"error": ENGINE.load_error or "модель TTS ещё не загружена"},
+                            ensure_ascii=False,
+                        ).encode("utf-8")
+                        return self._send(503, body, "application/json; charset=utf-8")
                     p = read_json(self)
                     text = (p.get("text") or "").strip()
                     if not text:

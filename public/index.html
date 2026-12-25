@@ -191,8 +191,9 @@
   .voicebar label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
   .voicebar select { max-width: 190px; }
   input[type=checkbox] { accent-color: var(--acc); }
-  .tts-state { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); white-space: nowrap; cursor: default; }
+  .tts-state { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); white-space: nowrap; cursor: pointer; }
   .tts-state.ok { color: var(--acc2); border-color: var(--ok-line); background: var(--ok-bg); }
+  .tts-state.warn { color: var(--warn); border-color: var(--warn-line); background: var(--warn-bg); }
   #personaSel { max-width: 150px; font-weight: 600; color: var(--txt); }
   .msg.bot .who.tsun { background: var(--tsun-bg); border-color: var(--tsun-line); color: var(--tsun-txt); }
   .msg.bot.tsun .bubble { border-color: var(--tsun-line); }
@@ -465,7 +466,7 @@
   <span class="status" id="status">проверяю…</span>
   <span class="spacer"></span>
   <button id="check" title="Проверить, какие модели сейчас отвечают">Проверить</button>
-  <button id="settingsBtn" title="Настройки: локальная модель, ключи, микрофон, горячие клавиши">⚙ Настройки</button>
+  <button id="settingsBtn" title="Настройки: локальная модель, голос (TTS), ключи, микрофон, горячие клавиши">⚙ Настройки</button>
   <button id="reset" title="Новый диалог">Новый диалог</button>
   <button id="themeBtn" title="Тема: день / вечер" aria-label="Переключить тему">🌙</button>
 </header>
@@ -541,7 +542,7 @@
     <select id="personaSel" title="Характер репетитора"></select>
     <button id="testVoice" title="Прослушать голос">▶ Проверить голос</button>
     <button id="stopVoice" title="Остановить озвучку">⏹</button>
-    <span id="ttsState" class="tts-state" title="Локальный нейро-TTS (Qwen3-TTS на GPU)">…</span>
+    <span id="ttsState" class="tts-state" title="Локальный нейро-TTS (OmniVoice + Whisper на GPU)">…</span>
   </div>
 </footer>
 
@@ -565,6 +566,7 @@
   <div class="tabs" id="settingsTabs">
     <button type="button" class="on" data-tab="mic">🎤 Микрофон</button>
     <button type="button" data-tab="local">🤖 Локальная модель</button>
+    <button type="button" data-tab="tts">🎙 Голос (TTS)</button>
     <button type="button" data-tab="keys">🔑 Ключи</button>
     <button type="button" data-tab="hotkeys">⌨ Горячие клавиши</button>
   </div>
@@ -590,6 +592,21 @@
       </div>
     </div>
     <p class="local-note">Модель понимает только текст: для проверки фото по-прежнему нужен vision-ключ (например, Gemini). Скорость зависит от ПК: llama.cpp сам использует видеокарту через Vulkan, а если она недоступна — процессор.</p>
+  </div>
+  <div id="settingsTts" class="settings-pane" hidden>
+    <p class="muted">Локальный нейро-голос <b>OmniVoice</b> и распознавание речи <b>Whisper</b> работают без интернета после загрузки моделей. Всё скачивается в папку репетитора <code>tts/models/</code> (~4,9 ГБ).</p>
+    <div class="local-card">
+      <div class="local-head"><b>OmniVoice + Whisper · голос и распознавание</b><span class="local-badge" id="ttsBadge">не установлены</span></div>
+      <div class="local-progress" id="ttsProgWrap" hidden><div class="local-prog-bar" id="ttsProgBar"></div></div>
+      <div class="muted" id="ttsDetail">Скачается один раз (~4,9 ГБ): OmniVoice (~3,3 ГБ) для голоса и Whisper (~1,6 ГБ) для распознавания речи.</div>
+      <div class="local-actions">
+        <button type="button" id="ttsInstallBtn" class="primary">⬇ Установить модели голоса</button>
+        <button type="button" id="ttsCancelBtn" hidden>⏹ Отменить загрузку</button>
+        <button type="button" id="ttsLoadBtn" hidden>▶ Запустить голос</button>
+        <button type="button" id="ttsUninstallBtn" hidden>🗑 Удалить модели голоса</button>
+      </div>
+    </div>
+    <p class="local-note" id="ttsEnvNote">Прерванную загрузку можно продолжить с места остановки — уже скачанные куски не пропадут. После установки файлы проверяются по контрольным суммам, а голос подключается автоматически.</p>
   </div>
   <div id="settingsKeysPane" class="settings-pane" hidden>
     <p class="muted">Настроено провайдеров: <b id="keysConfigured">0</b> из <span id="keysTotal">0</span>. Ключи хранятся только на этом компьютере — в <code>data/keys.json</code> или в конфиге OpenCode (<code id="keysFile">…</code>).</p>
@@ -1919,6 +1936,182 @@ $('localCheckBtn')?.addEventListener('click', async () => {
   }
 });
 
+// ---------- модели нейро-TTS (OmniVoice + Whisper): загрузка с докачкой ----------
+const TTSM = { status: null, timer: 0 };
+
+function ttsModelsActive(st) {
+  return !!(st && ['resolving', 'downloading', 'verifying'].includes(st.state));
+}
+async function fetchTtsModelsStatus() {
+  try {
+    const r = await fetch('/api/tts-models/status', { cache: 'no-store' });
+    if (r.ok) TTSM.status = await r.json();
+  } catch {}
+  return TTSM.status;
+}
+function renderTtsPane() {
+  const st = TTSM.status;
+  const badge = $('ttsBadge'), detail = $('ttsDetail'), prog = $('ttsProgWrap'), bar = $('ttsProgBar');
+  if (!badge || !detail) return;
+  const btn = $('ttsInstallBtn'), cancel = $('ttsCancelBtn'), load = $('ttsLoadBtn'), un = $('ttsUninstallBtn'), note = $('ttsEnvNote');
+  const setBtn = (el, show, text) => { if (!el) return; el.hidden = !show; if (text) el.textContent = text; el.disabled = false; };
+  if (note) {
+    if (st && st.envAvailable === false) note.textContent = '⚠ Окружение TTS (tts/ov.venv) не найдено — модели скачать можно, но голос не запустится, пока не установлено окружение (setup_omni.bat или установщик приложения).';
+    else note.textContent = 'Прерванную загрузку можно продолжить с места остановки — уже скачанные куски не пропадут. После установки файлы проверяются по контрольным суммам, а голос подключается автоматически.';
+  }
+  if (!st) { badge.textContent = '…'; badge.className = 'local-badge'; detail.textContent = 'Проверяю состояние…'; return; }
+  if (ttsModelsActive(st)) {
+    const p = st.progress || {};
+    const pct = Number(p.percent) || 0;
+    if (prog) prog.hidden = false;
+    if (st.state === 'resolving') {
+      badge.textContent = 'подготовка…'; badge.className = 'local-badge warn';
+      if (prog) prog.classList.add('indet');
+      detail.textContent = 'Проверяю список файлов моделей на Hugging Face и уже скачанные куски…';
+    } else if (st.state === 'verifying') {
+      badge.textContent = 'проверка…'; badge.className = 'local-badge warn';
+      if (prog) prog.classList.remove('indet');
+      if (bar) bar.style.width = '100%';
+      detail.textContent = 'Проверяю контрольную сумму' + (p.file ? ' «' + p.file + '»' : '') + '…';
+    } else {
+      badge.textContent = 'загрузка…'; badge.className = 'local-badge warn';
+      if (prog) prog.classList.remove('indet');
+      if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+      const parts = [
+        'Скачиваю' + (p.file ? ' «' + p.file + '»' : ' модели') + '…',
+        String(pct).replace('.', ',') + '%',
+        fmtBytes(p.received) + ' из ' + fmtBytes(p.total),
+      ];
+      if (p.speedBps) parts.push(fmtSpeed(p.speedBps));
+      if (p.etaSec) parts.push('осталось ~' + fmtEta(p.etaSec));
+      if (p.filesCount) parts.push('файл ' + (p.fileIndex || 1) + '/' + p.filesCount);
+      detail.textContent = parts.join(' · ');
+    }
+    setBtn(btn, false); setBtn(load, false); setBtn(un, false);
+    setBtn(cancel, st.state !== 'verifying', '⏹ Отменить загрузку');
+    return;
+  }
+  if (prog) prog.hidden = true;
+  if (st.installed) {
+    badge.textContent = 'установлены'; badge.className = 'local-badge ok';
+    let voiceText;
+    if (ttsReady) voiceText = 'Голос подключён и отвечает.';
+    else if (ttsStarting) voiceText = 'Голос загружается в память — это может занять до минуты…';
+    else if (st.envAvailable === false) voiceText = 'Но окружение TTS не найдено — голос не запустится.';
+    else voiceText = 'Голос ещё не запущен — нажми «Запустить голос».';
+    detail.textContent = `Модели установлены и проверены · папка tts/models/ (${fmtBytes(st.totalBytes)}). ${voiceText}`;
+    setBtn(btn, false); setBtn(cancel, false);
+    setBtn(load, !ttsReady && !ttsStarting && st.envAvailable !== false, '▶ Запустить голос');
+    setBtn(un, true, '🗑 Удалить модели голоса');
+  } else if (st.state === 'error') {
+    badge.textContent = 'ошибка'; badge.className = 'local-badge err';
+    const recv = Number(st.receivedBytes) || 0;
+    detail.textContent = 'Загрузка не удалась: ' + (st.error || 'неизвестная ошибка')
+      + (recv > 0 ? ` Уже скачано ${fmtBytes(recv)} из ${fmtBytes(st.totalBytes)} — можно продолжить с места остановки.` : ' Попробуйте ещё раз.');
+    setBtn(btn, true, recv > 0 ? '⬇ Продолжить установку' : '⬇ Повторить установку');
+    setBtn(cancel, false); setBtn(load, false); setBtn(un, recv > 0, '🗑 Удалить');
+  } else {
+    const recv = Number(st.receivedBytes) || 0;
+    badge.textContent = 'не установлены'; badge.className = 'local-badge';
+    if (recv > 0) detail.textContent = `Загрузка приостановлена: уже скачано ${fmtBytes(recv)} из ${fmtBytes(st.totalBytes)}. Нажми «Продолжить установку» — докачается с места остановки.`;
+    else detail.textContent = 'Скачается один раз (~4,9 ГБ): OmniVoice (~3,3 ГБ) для голоса и Whisper (~1,6 ГБ) для распознавания речи.';
+    setBtn(btn, true, recv > 0 ? '⬇ Продолжить установку' : '⬇ Установить модели голоса');
+    setBtn(cancel, false); setBtn(load, false); setBtn(un, recv > 0, '🗑 Удалить');
+  }
+}
+async function loadTtsVoice(showHint = true) {
+  try {
+    const r = await fetch('/api/tts/load', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.ok === false) {
+      if (showHint) hint('Голос пока не запустился: ' + (j.error || ('HTTP ' + r.status)) + '. Если приложение открыто в браузере, перезапусти start.bat.');
+      return false;
+    }
+    ttsStarting = true; ttsNeedModels = false;
+    if (showHint) hint('Загружаю нейро-TTS в память — это может занять до минуты…');
+    pollTtsUntilReady(true);
+    renderTtsPane();
+    return true;
+  } catch (e) {
+    if (showHint) hint('Не удалось запустить голос: ' + e.message);
+    return false;
+  }
+}
+function scheduleTtsPoll(ms) {
+  clearTimeout(TTSM.timer);
+  TTSM.timer = setTimeout(async () => {
+    TTSM.timer = 0;
+    const prev = TTSM.status;
+    const wasActive = ttsModelsActive(prev);
+    const st = await fetchTtsModelsStatus();
+    renderTtsPane();
+    if (ttsModelsActive(st)) { scheduleTtsPoll(st.state === 'downloading' ? 700 : 500); return; }
+    if (wasActive && st && st.installed) {
+      hint('Модели голоса установлены и проверены — подключаю нейро-TTS…');
+      await loadTtsVoice(false);
+      renderTtsPane();
+    } else if (wasActive && st && st.state === 'error') {
+      hint('Загрузка моделей голоса прервалась: ' + (st.error || 'ошибка') + '. Можно продолжить с места остановки.');
+    }
+  }, ms);
+}
+async function watchTtsModelsAfterBoot() {
+  await fetchTtsModelsStatus();
+  renderTtsPane();
+  if (TTSM.status && ttsModelsActive(TTSM.status)) scheduleTtsPoll(800);
+}
+$('ttsInstallBtn')?.addEventListener('click', async () => {
+  const btn = $('ttsInstallBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/tts-models/install', { method: 'POST' });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    if (j.status) TTSM.status = j.status; else await fetchTtsModelsStatus();
+    renderTtsPane();
+    scheduleTtsPoll(600);
+  } catch (e) {
+    hint('Не удалось запустить загрузку моделей голоса: ' + e.message);
+    if (btn) btn.disabled = false;
+  }
+});
+$('ttsCancelBtn')?.addEventListener('click', async () => {
+  const btn = $('ttsCancelBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ отменяю…'; }
+  try {
+    const r = await fetch('/api/tts-models/cancel', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (j.status) TTSM.status = j.status;
+  } catch {}
+  await fetchTtsModelsStatus();
+  renderTtsPane();
+});
+$('ttsUninstallBtn')?.addEventListener('click', async () => {
+  if (!confirm('Удалить скачанные модели голоса OmniVoice и Whisper из tts/models? Придётся скачивать заново (~4,9 ГБ).')) return;
+  const btn = $('ttsUninstallBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/tts-models/uninstall', { method: 'POST' });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    TTSM.status = j.status || await fetchTtsModelsStatus();
+    renderTtsPane();
+    checkTts().catch(() => {});
+  } catch (e) {
+    hint('Не удалось удалить модели голоса: ' + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+    renderTtsPane();
+  }
+});
+$('ttsLoadBtn')?.addEventListener('click', async () => {
+  const btn = $('ttsLoadBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ запускаю…'; }
+  await loadTtsVoice(true);
+  renderTtsPane();
+  if (btn) btn.disabled = false;
+});
+
 // ---------- настройки: микрофон и горячие клавиши ----------
 const HOTKEY_ACTIONS = [
   { id: 'mic', name: '🎤 Ввод текста голосом (удерживать клавиши)', def: 'Alt+KeyM' },
@@ -2027,6 +2220,7 @@ function switchSettingsTab(tab) {
   for (const b of $('settingsTabs').querySelectorAll('button[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
   $('settingsMic').hidden = tab !== 'mic';
   $('settingsLocal').hidden = tab !== 'local';
+  $('settingsTts').hidden = tab !== 'tts';
   $('settingsKeysPane').hidden = tab !== 'keys';
   $('settingsHotkeys').hidden = tab !== 'hotkeys';
   if (tab === 'hotkeys') renderHotkeys();
@@ -2036,6 +2230,13 @@ function switchSettingsTab(tab) {
     fetchLocalStatus().then((st) => {
       renderLocalView();
       if (st && localBusy(st)) scheduleLocalPoll(600);
+    });
+  }
+  if (tab === 'tts') {
+    renderTtsPane();
+    fetchTtsModelsStatus().then((st) => {
+      renderTtsPane();
+      if (st && ttsModelsActive(st)) scheduleTtsPoll(600);
     });
   }
 }
@@ -3577,7 +3778,10 @@ const TTS_VOICES = {
 let ttsReady = false;
 let ttsFails = 0;          // сколько проверок /api/tts/health подряд не удалось
 let ttsEngine = 'local';   // 'local' | 'browser' — меняется только осознанным выбором пользователя
+let ttsStarting = false;   // модель загружается в память
+let ttsNeedModels = false; // модели голоса не установлены
 let serverVoices = [];     // [[id, label], ...] из /api/tts/health — включая свои из data/tts/voices
+$('ttsState')?.addEventListener('click', () => openSettings('tts'));
 
 // встроенные голоса (с эмодзи) + всё, что нашёл TTS-сервис
 function voiceList() {
@@ -3619,19 +3823,46 @@ function userPickedBrowser() {
 
 async function checkTts() {
   const el = $('ttsState');
+  if (!el) return false;
   const was = ttsReady;
+  const paneOpen = $('settingsTts') && !$('settingsTts').hidden;
   try {
     const r = await fetch('/api/tts/health', { cache: 'no-store' });
     const j = await r.json();
-    if (!j.ok) throw new Error(j.reason || 'нет');
+    if (!j.ok) {
+      ttsFails = 0;
+      ttsReady = false;
+      ttsEngine = 'local';
+      if (j.need_models) {
+        ttsNeedModels = true; ttsStarting = false;
+        el.textContent = '○ нейро-TTS: нужны модели';
+        el.className = 'tts-state warn';
+        el.title = 'Модели голоса не установлены — нажми, чтобы открыть настройки и скачать их (с докачкой).';
+      } else if (j.loading) {
+        ttsNeedModels = false; ttsStarting = true;
+        el.textContent = '◌ нейро-TTS загружается…';
+        el.className = 'tts-state';
+        el.title = 'OmniVoice загружает модель в память (обычно до минуты).';
+      } else {
+        ttsNeedModels = false; ttsStarting = false;
+        el.textContent = '○ нейро-TTS недоступен';
+        el.className = 'tts-state';
+        el.title = 'TTS не загрузился: ' + (j.reason || 'нет модели') + '. Нажми, чтобы открыть настройки.';
+      }
+      if (paneOpen) renderTtsPane();
+      return false;
+    }
     ttsFails = 0;
     ttsReady = true;
     ttsEngine = 'local';
+    ttsStarting = false;
+    ttsNeedModels = false;
     el.textContent = '● нейро-TTS';
     el.className = 'tts-state ok';
     const eng = j.engine === 'omnivoice' ? 'OmniVoice' : (j.model || 'TTS');
-    el.title = `${eng} на ${j.gpu || j.device}`;
+    el.title = `${eng} на ${j.gpu || j.device} · нажми, чтобы открыть настройки`;
     serverVoices = Object.entries(j.voices || {});
+    if (paneOpen) renderTtsPane();
     return true;
   } catch (e) {
     ttsFails++;
@@ -3641,22 +3872,29 @@ async function checkTts() {
       return false;
     }
     ttsReady = false;
+    ttsStarting = false;
     ttsEngine = 'local';
     el.textContent = '○ нейро-TTS недоступен';
     el.className = 'tts-state';
-    el.title = 'Локальный TTS не отвечает — при следующей реплике попробую снова. Системный голос браузера включится только как крайний запасной вариант.';
+    el.title = 'Локальный TTS не отвечает — при следующей реплике попробую снова. Системный голос браузера включится только как крайний запасной вариант. Нажми, чтобы открыть настройки.';
+    if (paneOpen) renderTtsPane();
     return false;
   }
 }
 
 // при старте приложения TTS грузится ~20–60 с: пока его нет, опрашиваем (и в свёрнутом окне тоже)
 let ttsPollTimer = null;
-function pollTtsUntilReady() {
+let ttsPollTries = 0;
+function pollTtsUntilReady(restart = false) {
+  if (restart && ttsPollTimer) {
+    clearInterval(ttsPollTimer);
+    ttsPollTimer = null;
+  }
   if (ttsPollTimer) return;
-  let tries = 0;
+  ttsPollTries = 0;
   ttsPollTimer = setInterval(async () => {
-    tries++;
-    if (ttsReady || tries > 90) {
+    ttsPollTries++;
+    if (ttsReady || ttsPollTries > 90 || (ttsNeedModels && !ttsStarting)) {
       clearInterval(ttsPollTimer);
       ttsPollTimer = null;
       return;
@@ -3667,7 +3905,7 @@ function pollTtsUntilReady() {
       clearInterval(ttsPollTimer);
       ttsPollTimer = null;
     }
-  }, 4000);
+  }, 3000);
 }
 // показали окно — проверяем сразу (не ждём таймер)
 document.addEventListener('visibilitychange', () => {
@@ -3876,6 +4114,7 @@ async function boot() {
   refreshSessions();
   if (sessionId) await loadSession(sessionId);
   watchLocalAfterBoot().catch(() => {});
+  watchTtsModelsAfterBoot().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 boot();
