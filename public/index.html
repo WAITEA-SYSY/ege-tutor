@@ -3489,14 +3489,19 @@ async function onRecorderStop() {
   if (recCancelled) { recCancelled = false; if (dictating) endDictation(); setTalkState(''); return; }
 
   const wasDictating = dictating;
-  const blob = new Blob(parts, { type: (parts[0] && parts[0].type) || 'audio/webm' });
-  if (!vadSpeech || blob.size < 1200) {
+  const noSpeech = () => {
     if (wasDictating) {
       endDictation();
       hideHint();
       hint('Ничего не расслышал — попробуй ещё раз.');
       return;
     }
+    if (dialogueOn) setTimeout(maybeListen, 400);
+    else setTalkState('');
+  };
+  const blob = new Blob(parts, { type: (parts[0] && parts[0].type) || 'audio/webm' });
+  if (!vadSpeech || blob.size < 1200) {
+    if (wasDictating) { noSpeech(); return; }
     if (dialogueOn) {
       if (vadMax < 1e-4) {
         // микрофон вообще не отдаёт звук (например, выбран геймпад без микрофона)
@@ -3511,15 +3516,17 @@ async function onRecorderStop() {
   if (wasDictating) hint('⏳ Распознаю…');
   try {
     const wav = await blobToWav16k(blob);
+    if (!wav) { noSpeech(); return; }   // в записи только шум/тишина — Whisper не зовём
     const r = await fetch('/api/asr', {
       method: 'POST',
       headers: { 'Content-Type': 'audio/wav' },
       body: wav,
     });
     const j = await r.json().catch(() => ({}));
-    const text = String(j.text || '').trim();
+    let text = r.ok ? String(j.text || '').trim() : '';
+    if (text && looksLikeAsrGarbage(text)) text = '';
     if (!r.ok || !text) {
-      hint('Распознавание: ' + (j.error || 'не расслышал') + ' — повтори.');
+      hint(r.ok ? 'Ничего не расслышал — повтори.' : ('Распознавание: ' + (j.error || 'не расслышал') + ' — повтори.'));
       if (wasDictating) { endDictation(); return; }
       if (dialogueOn) setTimeout(maybeListen, 700);
       else setTalkState('');
@@ -3565,6 +3572,53 @@ function encodeWav16k(samples, sr) {
   return new Blob([buf], { type: 'audio/wav' });
 }
 
+// Оценка «есть ли речь» по огибающей громкости (кадры 25 мс): у речи громкие
+// слоги чередуются с тихими, у шума/гула громкость почти ровная. Нужна, чтобы
+// не отправлять в Whisper шум: на нём он «вспоминает» титры («Редактор субтитров
+// А.Семкин Корректор А.Семкин …»).
+function wavSpeechStats(samples, sr) {
+  const fl = Math.max(1, Math.round(sr * 0.025));
+  const hp = Math.max(1, Math.round(sr * 0.010));
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) { const a = Math.abs(samples[i]); if (a > peak) peak = a; }
+  if (samples.length < fl) return { speech: false, peak, active: 0, ratio: 0 };
+  const rms = [];
+  for (let off = 0; off + fl <= samples.length; off += hp) {
+    let s = 0;
+    for (let j = 0; j < fl; j++) { const v = samples[off + j]; s += v * v; }
+    rms.push(Math.sqrt(s / fl));
+  }
+  const sorted = rms.slice().sort((a, b) => a - b);
+  const q = (p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(p * (sorted.length - 1))))];
+  const noise = q(0.20);
+  const thr = Math.max(0.0018, noise * 2.5);
+  let act = 0;
+  let loud = 0;
+  for (const r of rms) { if (r > thr) act++; if (r > loud) loud = r; }
+  const active = act * hp / sr;
+  // максимум, а не 95-й процентиль: короткая фраза в длинной записи занимает <5% кадров
+  const ratio = loud / Math.max(noise, 1e-6);
+  return { speech: active >= 0.2 && ratio >= 2.2, peak, active, ratio };
+}
+
+// Страховка на стороне клиента: отбросить ответ Whisper, если это титры-галлюцинация
+// или зацикленный повтор (сервер чистит это сам, но пусть будет и здесь).
+function looksLikeAsrGarbage(text) {
+  const t = String(text || '').trim();
+  if (!t) return true;
+  const words = t.toLowerCase().match(/[a-zа-яё0-9]+/gi) || [];
+  if (!words.length) return true;
+  if (words.length >= 8 && new Set(words).size / words.length < 0.4) return true;
+  const creditRe = /(?:редактор(?:\s+субтитров)?|корректор|продюсер|переводчик|диктор|субтитры\s+(?:сделал|создавал|подготовил)|перевод\s+субтитров|спасибо\s+за\s+(?:просмотр|внимание)|подписывайтесь\s+на\s+канал|продолжение\s+следует|amara\.org|thank(?:s|\s+you)\s+for\s+watching|please\s+subscribe)/gi;
+  const matches = t.match(creditRe) || [];
+  if (matches.length >= 2) return true;
+  if (matches.length === 1) {
+    const rest = t.replace(creditRe, ' ').replace(/[^0-9A-Za-zА-Яа-яЁё]+/g, ' ').trim();
+    if (!rest || rest.split(/\s+/).length <= 2) return true;
+  }
+  return false;
+}
+
 async function blobToWav16k(blob) {
   const ab = await blob.arrayBuffer();
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -3607,11 +3661,12 @@ async function blobToWav16k(blob) {
       out[i] = mono[i0] * (1 - f) + mono[i1] * f;
     }
   }
+  // шум/тишину в Whisper не отправляем (см. wavSpeechStats)
+  const st = wavSpeechStats(out, target);
+  if (!st.speech) return null;
   // тихий микрофон: поднимаем уровень (не больше ×8) — Whisper лучше слышит нормализованный звук
-  let peak = 0;
-  for (let i = 0; i < out.length; i++) { const a = Math.abs(out[i]); if (a > peak) peak = a; }
-  if (peak > 0.002 && peak < 0.35) {
-    const gain = Math.min(8, 0.8 / peak);
+  if (st.peak > 0.002 && st.peak < 0.35) {
+    const gain = Math.min(8, 0.8 / st.peak);
     for (let i = 0; i < out.length; i++) {
       const v = out[i] * gain;
       out[i] = v > 1 ? 1 : (v < -1 ? -1 : v);

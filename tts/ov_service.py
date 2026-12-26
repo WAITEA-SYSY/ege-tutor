@@ -25,6 +25,7 @@ import threading
 import time
 import traceback
 import wave
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -251,6 +252,116 @@ def wav_to_float(wav_bytes):
     return resample_linear(x, sr, 16000)
 
 
+# --- защита ASR от галлюцинаций Whisper -------------------------------------
+# Whisper-large-v3-turbo на тишине/ровном шуме и на длинных паузах после речи
+# любит «додумывать» титры из обучающего корпуса: «Редактор субтитров А.Семкин
+# Корректор А.Семкин …». Поэтому: (1) проверяем, есть ли в записи речь вообще;
+# (2) обрезаем тишину до и после речи; (3) вычищаем такие титры из результата.
+ASR_SR = 16000
+ASR_FRAME = 400   # 25 мс
+ASR_HOP = 160     # 10 мс
+
+
+def asr_frame_stats(x, sr=ASR_SR):
+    """Статистика громкости по кадрам 25 мс: фон, контраст, длительность речи."""
+    peak = float(np.max(np.abs(x))) if x.size else 0.0
+    rms_all = float(np.sqrt(np.mean(np.square(x, dtype=np.float64)))) if x.size else 0.0
+    st = dict(peak=peak, rms=rms_all, noise=0.0, ratio=0.0, active_dur=0.0,
+              first=None, last=None, dur=float(x.size) / sr)
+    if x.size < ASR_FRAME:
+        return st
+    n = 1 + (x.size - ASR_FRAME) // ASR_HOP
+    idx = np.arange(n, dtype=np.int64)[:, None] * ASR_HOP + np.arange(ASR_FRAME, dtype=np.int64)[None, :]
+    frames = x[idx]
+    rms = np.sqrt(np.mean(frames * frames, axis=1))
+    noise = float(np.percentile(rms, 20))
+    # максимум, а не 95-й процентиль: короткая фраза в длинной записи (3 с речи
+    # на 90 с) занимает меньше 5% кадров, и процентиль её «не видит»
+    loud = float(np.max(rms))
+    thr = max(0.0018, noise * 2.5)
+    act = rms > thr
+    st["noise"] = noise
+    st["ratio"] = loud / max(noise, 1e-6)
+    st["active_dur"] = float(act.sum() * ASR_HOP) / sr
+    if act.any():
+        st["first"] = int(np.argmax(act))
+        st["last"] = int(len(act) - 1 - np.argmax(act[::-1]))
+    return st
+
+
+def prepare_asr_audio(x):
+    """Отрезать тишину/шум вокруг речи и нормализовать уровень.
+
+    Возвращает (audio | None, stats). None — в записи нет речи (шум, тишина,
+    ровный гул): Whisper на таком материале почти гарантированно галлюцинирует.
+    """
+    st = asr_frame_stats(x)
+    # речь модулирована по громкости: есть хотя бы ~0.2 с громких кадров,
+    # и они заметно громче фона (у ровного шума контраст ~1.0–1.2)
+    if st["first"] is None or st["active_dur"] < 0.2 or st["ratio"] < 2.2:
+        return None, st
+    start = max(0, st["first"] * ASR_HOP - int(0.25 * ASR_SR))
+    end = min(x.size, st["last"] * ASR_HOP + ASR_FRAME + int(0.5 * ASR_SR))
+    y = np.asarray(x[start:end], dtype=np.float32)
+    if y.size < 1600:
+        return None, st
+    peak = float(np.max(np.abs(y)))
+    if peak < 0.5 and peak > 0:
+        # тихий микрофон: подтягиваем уровень (не более ×8) — Whisper так устойчивее
+        y = (y * min(8.0, 0.9 / peak)).astype(np.float32)
+    return y, st
+
+
+# титры/заставки, которые Whisper «вспоминает» на тишине и шуме
+_CREDIT_NAME = r"(?-i:(?:[А-ЯЁA-Z]\.\s*)?[А-ЯЁA-Z][а-яёa-z]+)"
+_ASR_CREDIT_RE = re.compile(
+    r"(?i)(?<![А-ЯЁA-Za-z0-9])(?:"
+    r"(?:редактор(?:\s+субтитров)?|корректор|продюсер|переводчик|диктор)\s*[:.—–-]?\s*" + _CREDIT_NAME +
+    r"|(?:субтитры\s+(?:сделал[аи]?|создавал[аи]?|подготовил[аи]?|перев[её]л[аи]?)|перевод\s+субтитров)"
+    r"(?:\s*[:.—–-]?\s*[A-Za-zА-Яа-яЁё0-9_.-]+)?"
+    r"|(?:редактор\s+субтитров|спасибо\s+за\s+(?:просмотр|внимание)|подписывайтесь\s+на\s+канал|"
+    r"ставьте\s+лайки|продолжение\s+следует|amara\.org)"
+    r"|(?:subtitles?|transcribed)\s+by\s+[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё.\s]{0,40}"
+    r"|thank(?:s|\s+you)\s+for\s+watching|please\s+subscribe"
+    r")"
+)
+_ASR_CREDIT_WORDS = {"редактор", "корректор", "продюсер", "переводчик", "диктор", "субтитры"}
+
+
+def clean_asr_text(text):
+    """Убрать из ответа Whisper титры-галлюцинации и зацикленные повторы."""
+    t = (text or "").strip()
+    if not t:
+        return ""
+
+    def letters(s):
+        return re.sub(r"[^0-9A-Za-zА-Яа-яЁё]", "", s)
+
+    t2 = _ASR_CREDIT_RE.sub(" ", t)
+    had_credits = t2 != t
+    t2 = re.sub(r"\s+", " ", t2)
+    t2 = re.sub(r"\s+([,.;:!?])", r"\1", t2).strip(" \t\r\n,;:—–-")
+    words = re.findall(r"[0-9A-Za-zА-Яа-яЁё]+", t2.lower())
+    if not words:
+        return ""
+    if had_credits and len(words) <= 2:
+        # кроме титров ничего содержательного не осталось (или обрывок имени)
+        return ""
+    if len(words) == 1 and words[0] in _ASR_CREDIT_WORDS:
+        return ""
+    # зацикленный повтор: одно и то же слово/фраза много раз подряд
+    if len(words) >= 8 and len(set(words)) / len(words) < 0.4:
+        return ""
+    if len(words) >= 8:
+        for n in (2, 3):
+            grams = [tuple(words[i:i + n]) for i in range(len(words) - n + 1)]
+            counts = Counter(grams)
+            top = max(counts.values()) if counts else 0
+            if top >= 4 and top * n > 0.5 * len(words):
+                return ""
+    return t2
+
+
 class Engine:
     def __init__(self):
         self.model = None
@@ -405,12 +516,19 @@ class Engine:
         x = wav_to_float(wav_bytes)
         if x.size < 1600:  # меньше 0.1 с — нечего распознавать
             return ""
-        peak = float(np.max(np.abs(x))) if x.size else 0.0
-        if peak < 1e-4:
+        st0 = asr_frame_stats(x)
+        x, st = prepare_asr_audio(x)
+        if x is None:
+            log(
+                f"ASR: речи не найдено ({st['dur']:.2f} с, пик {st['peak']:.4f}, "
+                f"активно {st['active_dur']:.2f} с, контраст {st['ratio']:.2f}) — пропускаю Whisper"
+            )
             return ""
-        # тихий микрофон: подтягиваем уровень (не более ×8) — Whisper так устойчивее
-        if peak < 0.5:
-            x = (x * min(8.0, 0.9 / peak)).astype(np.float32)
+        if st["dur"] - x.size / 16000.0 > 0.5:
+            log(
+                f"ASR: обрезана тишина {st['dur']:.2f} -> {x.size / 16000.0:.2f} с "
+                f"(пик {st0['peak']:.4f}, контраст {st['ratio']:.1f})"
+            )
         with self.lock:
             t0 = time.time()
             pipe = self.model._asr_pipe
@@ -431,7 +549,10 @@ class Engine:
                 )
             finally:
                 free_cuda_cache()
-            text = (out.get("text") or "").strip() if isinstance(out, dict) else str(out).strip()
+            raw = (out.get("text") or "").strip() if isinstance(out, dict) else str(out).strip()
+            text = clean_asr_text(raw)
+            if raw and not text:
+                log(f"ASR: отброшена галлюцинация Whisper ({len(raw)} симв.): {raw[:90]!r}")
             dur = x.size / 16000.0
             log(
                 f"ASR {dur:.2f} с звука -> {len(text)} симв. за {time.time() - t0:.2f} с "
